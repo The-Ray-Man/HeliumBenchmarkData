@@ -25,10 +25,11 @@ pub enum Command {
     /// Store the static metrics of every configured benchmark file, without
     /// running any tool.
     Index(IndexArgs),
-    /// Set which commits CI keeps runs for, remove the runs of all others,
-    /// and print the commits that still need a complete run, one per line.
+    /// Add the targets of every main commit and open PR head, mark the other
+    /// PRs closed, and print the commits that still need a complete run, one
+    /// per line. Deletes nothing.
     Sync(SyncArgs),
-    /// Remove a closed PR's target and its runs.
+    /// Mark a closed PR's targets closed. Its runs are kept.
     ClosePr(ClosePrArgs),
 }
 

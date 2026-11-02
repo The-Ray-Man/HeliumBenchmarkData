@@ -361,11 +361,12 @@ CREATE TABLE rustc_runs (
 
 -- CI bookkeeping (added by db/migrations/002_ci_runs.sql).
 --
--- A run is CI-owned when its run_id is in bench_runs. Garbage collection only
--- ever deletes CI-owned rows, so local and manual runs are never touched.
--- bench_targets says why a Helium commit's CI-owned rows are kept: one row per
--- (commit, reason). A commit's CI-owned rows are kept while it has at least one
--- target; each PR has at most one target (its current head); a target is
+-- A run is CI-owned when its run_id is in bench_runs. Nothing deletes CI rows:
+-- runs of every commit are kept, also after their PR is closed.
+-- bench_targets says what CI benchmarked a Helium commit for: one row per
+-- (commit, reason), a main commit or a head of a PR (every head a PR had).
+-- closed_at (added by db/migrations/004_pr_closed.sql) marks the targets of a
+-- closed PR; GitHub does not tell the runner whether it was merged. A target is
 -- complete when its commit has a COMPLETE bench_runs row.
 --
 -- `id` in bench_targets is a surrogate key for the same reason as in the run
@@ -390,6 +391,7 @@ CREATE TABLE bench_targets (
     base_commit         VARCHAR,                   -- PRs: merge-base with main; main: first parent
     main_position       INTEGER,                   -- main: index from BENCH_START_COMMIT, for ordering
     updated_at          TIMESTAMPTZ   NOT NULL,
+    closed_at           TIMESTAMPTZ,               -- PRs: when the PR was closed; NULL while open (and for main)
 
     UNIQUE NULLS NOT DISTINCT (helium_commit, pr_number)
 );

@@ -24,10 +24,10 @@ use crate::executor::helium::BenchRun;
 static STARTED: OnceLock<String> = OnceLock::new();
 
 /// Registers `helium_commit` as a target (of PR `pr`, or of main without
-/// one), unless it already is, then inserts the `RUNNING` row of `run`.
-/// The target comes first, so the run's rows are never without one: a
-/// target of PR `pr` keeps them until `close-pr`, a main target for good.
-/// Fails if the run id is taken.
+/// one), unless it already is, reopens PR `pr` if it was closed (GitHub
+/// benchmarks a reopened PR), then inserts the `RUNNING` row of `run`.
+/// The target comes first, so the run's rows always have one. Runs are kept
+/// for good either way. Fails if the run id is taken.
 pub async fn start<C: ConnectionTrait>(
     con: &C,
     run: &BenchRun,
@@ -49,7 +49,12 @@ pub async fn start<C: ConnectionTrait>(
     .exec_without_returning(con)
     .await?;
     match pr {
-        Some(pr) => info!("Helium {helium_commit} is a target of PR #{pr}"),
+        Some(pr) => {
+            if crate::targets::set_closed(con, pr, false).await? > 0 {
+                info!("PR #{pr} reopened");
+            }
+            info!("Helium {helium_commit} is a target of PR #{pr}")
+        }
         None => info!("Helium {helium_commit} is a main target"),
     }
 

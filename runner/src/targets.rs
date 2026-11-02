@@ -1,23 +1,26 @@
-//! Which Helium commits CI keeps runs for (`bench_targets`), and removing
-//! the CI-owned runs of every other commit.
+//! What CI benchmarked each Helium commit for (`bench_targets`): a main
+//! commit, or a head of a PR. Nothing here deletes anything: CI-owned runs
+//! are kept for every commit, also after their PR is closed.
 //!
-//! `bench --ci` registers the commit it measures (`ci::start`): a main
-//! commit for good, a PR head until [`close_pr`]. [`sync`] instead sets the
-//! targets to exactly every main commit (from the start commit on) and the
-//! current head of every open PR. Nothing else keeps CI-owned Helium runs.
+//! `bench --ci` registers the commit it measures (`ci::start`): a main commit,
+//! or a head of a PR (which reopens the PR if it was closed). [`close_pr`]
+//! marks all heads of a PR closed. [`sync`] adds the targets of every main
+//! commit (from the start commit on) and of the current head of every open
+//! PR, and marks the PRs not given closed.
 
 use std::collections::HashSet;
 use std::path::Path;
 
 use log::info;
 use sea_orm::ActiveValue::Set;
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait, IntoActiveModel,
-    QueryFilter, QuerySelect, QueryTrait, TransactionTrait,
+    QueryFilter, QuerySelect, TransactionTrait,
 };
 
 use crate::db::sea_orm_active_enums::BenchRunStatus;
-use crate::db::{bench_runs, bench_targets, helium_runs};
+use crate::db::{bench_runs, bench_targets};
 use crate::utils::{git, git_output};
 
 /// Helium's `main` branch on `origin`.
@@ -59,23 +62,17 @@ impl Desired {
     }
 }
 
-/// Makes `bench_targets` exactly `desired`, removes the runs of commits no
-/// longer targeted ([`gc`]), and returns the targeted commits without a
-/// `COMPLETE` run: main commits first, oldest first, then PR heads.
+/// Adds a target for every commit of `desired` that has none, corrects the
+/// `main_position` of main commits, reopens the PRs of `desired` and marks
+/// every other PR closed ([`set_closed`]). Never deletes a target or a run.
+/// Returns the targeted commits of `desired` without a `COMPLETE` run: main
+/// commits first, oldest first, then PR heads.
 pub async fn sync(con: &DatabaseConnection, desired: &Desired) -> Result<Vec<String>, DbErr> {
     let txn = con.begin().await?;
     let now = chrono::Local::now().fixed_offset();
     let wanted = desired.targets();
     let existing = bench_targets::Entity::find().all(&txn).await?;
 
-    let mut removed = 0;
-    for target in &existing {
-        let key = (target.helium_commit.as_str(), target.pr_number);
-        if !wanted.iter().any(|(c, pr, _)| (*c, *pr) == key) {
-            bench_targets::Entity::delete_by_id(target.id).exec(&txn).await?;
-            removed += 1;
-        }
-    }
     let (mut added, mut moved) = (0, 0);
     for &(commit, pr_number, main_position) in &wanted {
         match existing.iter().find(|t| t.helium_commit == commit && t.pr_number == pr_number) {
@@ -101,12 +98,27 @@ pub async fn sync(con: &DatabaseConnection, desired: &Desired) -> Result<Vec<Str
             }
         }
     }
+    let open: Vec<i32> = desired.prs.iter().map(|(n, _)| *n).collect();
+    let mut reopened = 0;
+    for &pr in &open {
+        reopened += set_closed(&txn, pr, false).await?;
+    }
+    let mut closed_prs: Vec<i32> = existing
+        .iter()
+        .filter_map(|t| t.pr_number)
+        .filter(|pr| !open.contains(pr))
+        .collect();
+    closed_prs.sort_unstable();
+    closed_prs.dedup();
+    let mut closed = 0;
+    for &pr in &closed_prs {
+        closed += set_closed(&txn, pr, true).await?;
+    }
     info!(
-        "targets: {} main commits, {} PRs ({added} added, {moved} moved, {removed} removed)",
+        "targets: {} main commits, {} open PRs ({added} added, {moved} moved, {reopened} reopened, {closed} closed)",
         desired.main.len(),
         desired.prs.len()
     );
-    gc(&txn).await?;
     txn.commit().await?;
 
     let complete: HashSet<String> = bench_runs::Entity::find()
@@ -128,57 +140,33 @@ pub async fn sync(con: &DatabaseConnection, desired: &Desired) -> Result<Vec<Str
     Ok(missing)
 }
 
-/// Removes PR `pr_number`'s targets (all its heads) and the runs no longer
-/// targeted ([`gc`]).
+/// Marks all heads of PR `pr_number` closed. Its targets and runs are kept.
 pub async fn close_pr(con: &DatabaseConnection, pr_number: i32) -> Result<(), DbErr> {
-    let txn = con.begin().await?;
-    let removed = bench_targets::Entity::delete_many()
-        .filter(bench_targets::Column::PrNumber.eq(pr_number))
-        .exec(&txn)
-        .await?
-        .rows_affected;
-    info!("PR #{pr_number}: {removed} target(s) removed");
-    gc(&txn).await?;
-    txn.commit().await
+    let changed = set_closed(con, pr_number, true).await?;
+    info!("PR #{pr_number}: {changed} target(s) marked closed");
+    Ok(())
 }
 
-/// Deletes every CI run of a commit without a target: its `helium_runs`
-/// rows, then its `bench_runs` row. Runs still `RUNNING` are left alone, so
-/// a benchmark in progress never loses its row (a later call removes it).
-/// Silicon and rustc runs are kept: they don't depend on Helium's commit
-/// and are shared by every run. Rows not owned by CI are never touched.
-pub async fn gc<C: ConnectionTrait>(con: &C) -> Result<(), DbErr> {
-    let targeted = bench_targets::Entity::find()
-        .select_only()
-        .column(bench_targets::Column::HeliumCommit)
-        .into_query();
-    let runs: Vec<(String, String)> = bench_runs::Entity::find()
-        .select_only()
-        .column(bench_runs::Column::RunId)
-        .column(bench_runs::Column::HeliumCommit)
-        .filter(bench_runs::Column::Status.ne(BenchRunStatus::Running))
-        .filter(bench_runs::Column::HeliumCommit.not_in_subquery(targeted))
-        .into_tuple()
-        .all(con)
-        .await?;
-    if runs.is_empty() {
-        return Ok(());
-    }
-    let run_ids: Vec<&str> = runs.iter().map(|(id, _)| id.as_str()).collect();
-    let rows = helium_runs::Entity::delete_many()
-        .filter(helium_runs::Column::RunId.is_in(run_ids.iter().copied()))
+/// Sets `closed_at` of PR `pr_number`'s targets to now (`closed`) or back to
+/// NULL (reopened). Targets already in that state keep their row as it is
+/// (so a closed PR keeps the time it was first closed). `updated_at` is left
+/// alone: the dashboards take a PR's newest benchmarked head from it.
+/// Returns the number of targets changed.
+pub async fn set_closed<C: ConnectionTrait>(con: &C, pr_number: i32, closed: bool) -> Result<u64, DbErr> {
+    let now = chrono::Local::now().fixed_offset();
+    let closed_at: Option<chrono::DateTime<chrono::FixedOffset>> = closed.then_some(now);
+    let state = if closed {
+        bench_targets::Column::ClosedAt.is_null()
+    } else {
+        bench_targets::Column::ClosedAt.is_not_null()
+    };
+    Ok(bench_targets::Entity::update_many()
+        .col_expr(bench_targets::Column::ClosedAt, Expr::value(closed_at))
+        .filter(bench_targets::Column::PrNumber.eq(pr_number))
+        .filter(state)
         .exec(con)
         .await?
-        .rows_affected;
-    bench_runs::Entity::delete_many()
-        .filter(bench_runs::Column::RunId.is_in(run_ids.iter().copied()))
-        .exec(con)
-        .await?;
-    for (run_id, commit) in &runs {
-        info!("removed run {run_id} of {commit}");
-    }
-    info!("removed {} runs ({rows} Helium rows)", runs.len());
-    Ok(())
+        .rows_affected)
 }
 
 #[cfg(test)]

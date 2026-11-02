@@ -112,21 +112,21 @@ runner bench --config suite.ci.json --ci --run-id gh-<run id>-<attempt> --helium
 - Records the run in `bench_runs`, which makes its rows CI-owned. The row is inserted as `RUNNING` (a taken `--run-id` fails), and ends as `COMPLETE` once every benchmark was gone through, whatever the verification results; `FAILED` if the runner crashes midway; `CANCELLED` on Ctrl-C / SIGTERM (what GitHub Actions sends on cancel).
 - A file is skipped only when CI-owned runs of the same commit already measured it, so a run of the same commit on another machine does not count. A re-run of a cancelled or failed commit measures only what is missing. A timeout ends a file's measurement after one run, so a re-run measures Helium's timed-out files again. Silicon and rustc runs are shared as before: they don't depend on Helium's commit, and a file one of them timed out on (with the same build) is skipped like a measured one, here and outside CI mode.
 
-### Which commits CI keeps
+### What CI records per commit
 
-CI keeps runs for every main commit it benchmarked, and for every head of an open PR it benchmarked (a push to a PR adds a head; earlier heads keep their runs). `bench_targets` lists these commits (one row per main commit, one per PR and head with the PR's number); CI-owned Helium runs of any other commit are removed. Everything is driven by the GitHub workflow, nothing is run by hand:
+CI-owned runs are never deleted: runs of every commit CI benchmarked are kept, also after their PR is closed (merged or not). `bench_targets` records what each commit was benchmarked for: one row per main commit, and one per PR and head with the PR's number (a push to a PR adds a head; earlier heads stay). `closed_at` marks the targets of a closed PR; the dashboards show them as `PR #<number> (closed)`. Whether the PR was merged is not recorded, since the Helium workflow does not pass it on. Everything is driven by the GitHub workflow, nothing is run by hand:
 
-- `bench --ci` on a push to main registers the pushed commit as a main target; on a PR (`--pr <number>`), its head as a target of that PR. Main targets are never removed. Targets registered this way have no `main_position`.
-- When a PR is closed (merged or not), `runner close-pr --pr <number>` removes all its targets and the runs of every commit no longer targeted. Merging needs nothing else: with squash and merge the squash commit is a new main commit, which the push to main benchmarks.
+- `bench --ci` on a push to main registers the pushed commit as a main target; on a PR (`--pr <number>`), its head as a target of that PR, and reopens the PR's targets if it was closed (GitHub benchmarks a reopened PR). Targets registered this way have no `main_position`.
+- When a PR is closed (merged or not), `runner close-pr --pr <number>` sets `closed_at` on all its targets. Its runs and targets are kept. With squash and merge the squash commit is a new main commit, which the push to main benchmarks. (The comment in Helium's `.github/workflows/bench.yml` still says closing a PR removes its runs; that is no longer so.)
 
 ```bash
 runner close-pr --pr 12
 runner sync --config suite.ci.json --pr 12=<head sha> --pr 15=<head sha>
 ```
 
-- `close-pr` (needs only `DATABASE_URL`) removes a closed PR's targets and its runs.
-- `sync` is not part of the workflow. It replaces all targets: it is how runs from before `bench` registered targets get one, and should be run once, with the open PRs, before the first `close-pr` (which would otherwise remove every run without a target). It fetches `main` from `origin` in `helium.crate` (the working tree is not touched) and takes its commits from `helium.start_commit` on, following first parents; the open PRs come from GitHub (`--pr`, one per PR). It sets the targets to exactly these main commits and PR heads, removes the runs of every commit that is no longer one (a PR's previous head, a closed PR), and prints the targeted commits without a `COMPLETE` run, one per line on stdout: main commits oldest first, then PR heads. It fails, changing nothing, if the start commit is not on `origin/main`.
-- Removing a run deletes its `helium_runs` rows and its `bench_runs` row. Runs still `RUNNING` are kept until they end, Silicon and rustc runs are kept (they don't depend on Helium's commit), and rows not owned by CI are never touched.
+- `close-pr` (needs only `DATABASE_URL`) marks a closed PR's targets closed.
+- `sync` is not part of the workflow. It adds a target for every main commit and every open PR head that has none, so runs from before `bench` registered targets get one. It fetches `main` from `origin` in `helium.crate` (the working tree is not touched) and takes its commits from `helium.start_commit` on, following first parents; the open PRs come from GitHub (`--pr`, one per PR). It sets `main_position` of the main commits, reopens the PRs given and marks every other PR closed, and prints the targeted commits without a `COMPLETE` run, one per line on stdout: main commits oldest first, then PR heads. It deletes nothing, and fails, changing nothing, if the start commit is not on `origin/main`.
+- A database from before `db/migrations/004_pr_closed.sql` needs that migration before this runner is built: the runner reads and writes `bench_targets.closed_at`.
 
 ## Benchmark machine
 

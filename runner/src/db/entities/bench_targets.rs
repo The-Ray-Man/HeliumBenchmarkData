@@ -14,6 +14,7 @@ pub struct Model {
     pub base_commit: Option<String>,
     pub main_position: Option<i32>,
     pub updated_at: DateTimeWithTimeZone,
+    pub closed_at: Option<DateTimeWithTimeZone>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
