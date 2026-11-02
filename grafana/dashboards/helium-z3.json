@@ -1,0 +1,1245 @@
+{
+  "uid": "helium-z3",
+  "title": "Helium Z3 Performance",
+  "description": "How Helium versions use Z3: how many files send it queries, how many queries, and the time per file in each Z3 phase (helium_runs.meta.stats.z3_timing, bench_targets; branches and pull requests from GitHub).",
+  "tags": [
+    "helium"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 42,
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "suite",
+        "label": "Suite",
+        "description": "Only runs of these suites count.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT DISTINCT suite FROM helium_runs ORDER BY 1",
+        "definition": "SELECT DISTINCT suite FROM helium_runs ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "'__all'",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "refresh": 1,
+        "sort": 1,
+        "options": []
+      },
+      {
+        "type": "custom",
+        "name": "builds",
+        "label": "Builds",
+        "description": "Whether builds with uncommitted changes (dirty) count as versions of their own.",
+        "query": "All builds : true, Clean commits only : false",
+        "current": {
+          "text": "All builds",
+          "value": "true"
+        },
+        "options": [
+          {
+            "text": "All builds",
+            "value": "true",
+            "selected": true
+          },
+          {
+            "text": "Clean commits only",
+            "value": "false",
+            "selected": false
+          }
+        ],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "query",
+        "name": "base",
+        "label": "Base",
+        "description": "The version everything is compared with; by default the newest commit CI benchmarked on main. Labels: commit \u00b7 first benchmarked \u00b7 CI target (main or pull request), and whether it is the newest commit CI benchmarked for that target.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n)\nSELECT '__main' AS __value, 'newest main commit' AS __text, NULL::bigint AS i\nUNION ALL\nSELECT version, left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' \u00b7 ' || to_char(first_run, 'YYYY-MM-DD')\n         || ' \u00b7 ' || coalesce(target || CASE WHEN latest THEN ', newest benchmarked' ELSE ', older commit' END, 'not a CI run'), i FROM vl\nORDER BY i DESC NULLS FIRST",
+        "definition": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n)\nSELECT '__main' AS __value, 'newest main commit' AS __text, NULL::bigint AS i\nUNION ALL\nSELECT version, left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' \u00b7 ' || to_char(first_run, 'YYYY-MM-DD')\n         || ' \u00b7 ' || coalesce(target || CASE WHEN latest THEN ', newest benchmarked' ELSE ', older commit' END, 'not a CI run'), i FROM vl\nORDER BY i DESC NULLS FIRST",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "type": "query",
+        "name": "heads",
+        "label": "Heads",
+        "description": "The versions compared with the base; All: every version but the base.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n)\nSELECT version AS __value, left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' \u00b7 ' || to_char(first_run, 'YYYY-MM-DD')\n         || ' \u00b7 ' || coalesce(target || CASE WHEN latest THEN ', newest benchmarked' ELSE ', older commit' END, 'not a CI run') AS __text FROM vl\nWHERE version <> (SELECT version FROM b)\nORDER BY i DESC",
+        "definition": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n)\nSELECT version AS __value, left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' \u00b7 ' || to_char(first_run, 'YYYY-MM-DD')\n         || ' \u00b7 ' || coalesce(target || CASE WHEN latest THEN ', newest benchmarked' ELSE ', older commit' END, 'not a CI run') AS __text FROM vl\nWHERE version <> (SELECT version FROM b)\nORDER BY i DESC",
+        "refresh": 1,
+        "sort": 0,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "allValue": "'__all'"
+      },
+      {
+        "type": "query",
+        "name": "commits",
+        "label": "Commits",
+        "description": "Hidden: base and heads with their pull request, for the GitHub lookups.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n)\nSELECT version || ':' || CASE WHEN version LIKE '%+dirty' THEN 'none' ELSE coalesce(pr_number::text, CASE WHEN target = 'main' THEN 'main' END, 'none') END\nFROM sel ORDER BY o",
+        "definition": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n)\nSELECT version || ':' || CASE WHEN version LIKE '%+dirty' THEN 'none' ELSE coalesce(pr_number::text, CASE WHEN target = 'main' THEN 'main' END, 'none') END\nFROM sel ORDER BY o",
+        "refresh": 1,
+        "sort": 0,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Selected commits",
+      "collapsed": false,
+      "panels": [],
+      "description": "Base and heads are picked above. Every section only uses the runs of the suites picked above.",
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "table",
+      "title": "Commits",
+      "description": "The selected Helium commits. CI target and 'Newest benchmarked' come from bench_targets (what CI benchmarked each commit for; '(closed)' marks a closed pull request): whether this is the newest commit CI benchmarked for main or for its pull request. Branch, pull request and 'Newest commit of' come live from GitHub (viperproject/helium): 'Newest commit of' lists the branches whose current head is this commit, so an empty cell means the branch has moved on (or was deleted). GitHub allows 60 unauthenticated requests per hour; see grafana/provisioning/datasources/github.yaml for a token. Click a commit to open it on GitHub.",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Commit"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open commit on GitHub",
+                    "url": "https://github.com/viperproject/helium/commit/${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Role"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Newest commit of"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "\u2013 (not a branch head)"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Newest benchmarked commit of target"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "yes": {
+                        "color": "#73bf69",
+                        "index": 0
+                      },
+                      "no": {
+                        "color": "#ff9830",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PR state"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "open": {
+                        "color": "#73bf69",
+                        "index": 0
+                      },
+                      "merged": {
+                        "color": "#a352cc",
+                        "index": 1
+                      },
+                      "closed": {
+                        "color": "#f2495c",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n)\nSELECT CASE WHEN is_base THEN 'base' ELSE 'head' END AS \"Role\", version AS \"Commit\",\n       to_char(first_run, 'YYYY-MM-DD HH24:MI') AS \"First benchmarked\",\n       coalesce(target, 'not a CI run') AS \"CI target\",\n       CASE WHEN target IS NULL THEN NULL WHEN latest THEN 'yes' ELSE 'no' END AS \"Newest benchmarked commit of target\"\nFROM sel ORDER BY o"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "helium-github"
+          },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "jq-backend",
+          "url": "https://api.github.com/repos/viperproject/helium/branches?per_page=100",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "headers": [
+              {
+                "key": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "root_selector": ". as $b | [${commits:doublequote}] | map(split(\":\") as [$v, $t] | ($v | sub(\"\\\\+dirty$\"; \"\")) as $c | {commit: $v, newest: ([$b[] | select(.commit.sha == $c) | .name] | if length > 0 then join(\", \") else null end)})",
+          "columns": [
+            {
+              "selector": "commit",
+              "text": "Commit",
+              "type": "string"
+            },
+            {
+              "selector": "newest",
+              "text": "Newest commit of",
+              "type": "string"
+            }
+          ],
+          "filters": []
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "helium-github"
+          },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "jq-backend",
+          "url": "https://api.github.com/repos/viperproject/helium/pulls?state=all&sort=updated&direction=desc&per_page=100",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "headers": [
+              {
+                "key": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "root_selector": ". as $p | [${commits:doublequote}] | map(split(\":\") as [$v, $t] | (first($p[] | select((.number | tostring) == $t)) // {}) as $pr | {commit: $v, branch: (if $t == \"main\" then \"main\" else $pr.head.ref end), pr: $pr.title, state: (if $pr.merged_at then \"merged\" else $pr.state end)})",
+          "columns": [
+            {
+              "selector": "commit",
+              "text": "Commit",
+              "type": "string"
+            },
+            {
+              "selector": "branch",
+              "text": "Branch",
+              "type": "string"
+            },
+            {
+              "selector": "pr",
+              "text": "Pull request",
+              "type": "string"
+            },
+            {
+              "selector": "state",
+              "text": "PR state",
+              "type": "string"
+            }
+          ],
+          "filters": []
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "Commit",
+            "mode": "outerTabular"
+          }
+        },
+        {
+          "id": "filterByValue",
+          "options": {
+            "type": "exclude",
+            "match": "any",
+            "filters": [
+              {
+                "fieldName": "Role",
+                "config": {
+                  "id": "isNull",
+                  "options": {}
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Role": 0,
+              "Commit": 1,
+              "First benchmarked": 2,
+              "CI target": 3,
+              "Branch": 4,
+              "Pull request": 5,
+              "PR state": 6,
+              "Newest commit of": 7,
+              "Newest benchmarked commit of target": 8
+            }
+          }
+        }
+      ],
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 24,
+        "h": 6
+      }
+    },
+    {
+      "type": "row",
+      "title": "Z3 usage",
+      "collapsed": false,
+      "panels": [],
+      "description": "How many files send Z3 queries, and how many queries they send.",
+      "id": 3,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "table",
+      "title": "Z3 usage",
+      "description": "One row per selected version, base first. Files are identified by content (vpr_sha256). Files with Z3 stats: files whose runs report meta.stats.z3_timing (versions without Z3 support, and runs that crashed or timed out before Helium printed its stats, have none). A file sent Z3 queries when its mean number of Z3 calls over the iterations is above 0. Z3 queries, sat, unsat and unknown: sum over the files of the mean per iteration.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of files"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Queries per Z3 file"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Z3 queries|sat|unsat|unknown)$/"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nf AS (\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n),\nu AS (\n  SELECT version,\n         count(*) AS with_stats,\n         count(*) FILTER (WHERE calls > 0) AS z3_files,\n         sum(calls) AS calls,\n         sum(sat) AS sat,\n         sum(unsat) AS unsat,\n         sum(unknown) AS unknown\n  FROM z GROUP BY 1\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       f.files AS \"Files\",\n       u.with_stats AS \"Files with Z3 stats\",\n       u.z3_files AS \"Files that sent Z3 queries\",\n       u.z3_files::float8 / nullif(u.with_stats, 0) AS \"Share of files\",\n       u.calls AS \"Z3 queries\",\n       u.calls / nullif(u.z3_files, 0) AS \"Queries per Z3 file\",\n       u.sat AS \"sat\", u.unsat AS \"unsat\", u.unknown AS \"unknown\"\nFROM sel LEFT JOIN f USING (version) LEFT JOIN u USING (version)\nORDER BY sel.o"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Z3 time",
+      "collapsed": false,
+      "panels": [],
+      "description": "Time in each Z3 phase, over the files that sent Z3 queries.",
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "Mean Z3 time per Z3 file",
+      "description": "Mean time per file in each Z3 phase, stacked, over the files that sent Z3 at least one query (as in the tables below).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Version",
+        "stacking": "normal",
+        "showValue": "never",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "barRadius": 0,
+        "fullHighlight": false,
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 3,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisPlacement": "auto",
+            "axisLabel": "",
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       avg(z.init) AS \"init\", avg(z.build) AS \"build\", avg(z.assert) AS \"assert\", avg(z.solve) AS \"solve\"\nFROM z JOIN sel USING (version)\nWHERE z.calls > 0\nGROUP BY sel.o, sel.is_base, sel.label\nORDER BY sel.o"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Z3 init",
+      "description": "Time to set up Z3. Time per file, only over the files that sent Z3 at least one query in that version (so the file set can differ between versions; see 'Files'). A file's time is its mean over the iterations; Mean, Min, Max, Variance (sample variance) and Std dev are over those files. Slowest file: the file with the Max time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/\\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Variance (s\u00b2)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: s\u00b2"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       count(z.init) AS \"Files\",\n       avg(z.init) AS \"Mean (s)\",\n       min(z.init) AS \"Min (s)\",\n       max(z.init) AS \"Max (s)\",\n       var_samp(z.init) AS \"Variance (s\u00b2)\",\n       stddev_samp(z.init) AS \"Std dev (s)\",\n       (array_agg(z.file ORDER BY z.init DESC NULLS LAST))[1] AS \"Slowest file\"\nFROM z JOIN sel USING (version)\nWHERE z.calls > 0\nGROUP BY sel.o, sel.is_base, sel.label\nORDER BY sel.o"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Z3 build",
+      "description": "Time to build the Z3 terms. Time per file, only over the files that sent Z3 at least one query in that version (so the file set can differ between versions; see 'Files'). A file's time is its mean over the iterations; Mean, Min, Max, Variance (sample variance) and Std dev are over those files. Slowest file: the file with the Max time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/\\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Variance (s\u00b2)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: s\u00b2"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       count(z.build) AS \"Files\",\n       avg(z.build) AS \"Mean (s)\",\n       min(z.build) AS \"Min (s)\",\n       max(z.build) AS \"Max (s)\",\n       var_samp(z.build) AS \"Variance (s\u00b2)\",\n       stddev_samp(z.build) AS \"Std dev (s)\",\n       (array_agg(z.file ORDER BY z.build DESC NULLS LAST))[1] AS \"Slowest file\"\nFROM z JOIN sel USING (version)\nWHERE z.calls > 0\nGROUP BY sel.o, sel.is_base, sel.label\nORDER BY sel.o"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Z3 assert",
+      "description": "Time to assert the facts in Z3. Time per file, only over the files that sent Z3 at least one query in that version (so the file set can differ between versions; see 'Files'). A file's time is its mean over the iterations; Mean, Min, Max, Variance (sample variance) and Std dev are over those files. Slowest file: the file with the Max time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/\\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Variance (s\u00b2)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: s\u00b2"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       count(z.assert) AS \"Files\",\n       avg(z.assert) AS \"Mean (s)\",\n       min(z.assert) AS \"Min (s)\",\n       max(z.assert) AS \"Max (s)\",\n       var_samp(z.assert) AS \"Variance (s\u00b2)\",\n       stddev_samp(z.assert) AS \"Std dev (s)\",\n       (array_agg(z.file ORDER BY z.assert DESC NULLS LAST))[1] AS \"Slowest file\"\nFROM z JOIN sel USING (version)\nWHERE z.calls > 0\nGROUP BY sel.o, sel.is_base, sel.label\nORDER BY sel.o"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Z3 solve",
+      "description": "Time Z3 spends solving the queries. Time per file, only over the files that sent Z3 at least one query in that version (so the file set can differ between versions; see 'Files'). A file's time is its mean over the iterations; Mean, Min, Max, Variance (sample variance) and Std dev are over those files. Slowest file: the file with the Max time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/\\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Variance (s\u00b2)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: s\u00b2"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       count(z.solve) AS \"Files\",\n       avg(z.solve) AS \"Mean (s)\",\n       min(z.solve) AS \"Min (s)\",\n       max(z.solve) AS \"Max (s)\",\n       var_samp(z.solve) AS \"Variance (s\u00b2)\",\n       stddev_samp(z.solve) AS \"Std dev (s)\",\n       (array_agg(z.file ORDER BY z.solve DESC NULLS LAST))[1] AS \"Slowest file\"\nFROM z JOIN sel USING (version)\nWHERE z.calls > 0\nGROUP BY sel.o, sel.is_base, sel.label\nORDER BY sel.o"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Z3 total",
+      "description": "init + build + assert + solve. Time per file, only over the files that sent Z3 at least one query in that version (so the file set can differ between versions; see 'Files'). A file's time is its mean over the iterations; Mean, Min, Max, Variance (sample variance) and Std dev are over those files. Slowest file: the file with the Max time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/\\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Variance (s\u00b2)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: s\u00b2"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       count(z.total) AS \"Files\",\n       avg(z.total) AS \"Mean (s)\",\n       min(z.total) AS \"Min (s)\",\n       max(z.total) AS \"Max (s)\",\n       var_samp(z.total) AS \"Variance (s\u00b2)\",\n       stddev_samp(z.total) AS \"Std dev (s)\",\n       (array_agg(z.file ORDER BY z.total DESC NULLS LAST))[1] AS \"Slowest file\"\nFROM z JOIN sel USING (version)\nWHERE z.calls > 0\nGROUP BY sel.o, sel.is_base, sel.label\nORDER BY sel.o"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "verify (whole phase)",
+      "description": "Helium's whole verify phase on the same files, which the Z3 phases are part of. Time per file, only over the files that sent Z3 at least one query in that version (so the file set can differ between versions; see 'Files'). A file's time is its mean over the iterations; Mean, Min, Max, Variance (sample variance) and Std dev are over those files. Slowest file: the file with the Max time.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2013"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 330
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/\\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Variance (s\u00b2)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: s\u00b2"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT version, first_run, row_number() OVER (ORDER BY first_run) AS i\n  FROM (SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run\n        FROM helium_runs\n        WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n        GROUP BY 1) x\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR); latest: the newest benchmarked commit of that target\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version, pr_number,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN to_jsonb(bench_targets) ->> 'closed_at' IS NOT NULL THEN ' (closed)' ELSE '' END END AS target,\n         updated_at = max(updated_at) OVER (PARTITION BY pr_number) AS latest\n  FROM bench_targets\n  ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.pr_number, tg.target, tg.latest,\n         to_char(v.first_run, 'MM-DD') || ' ' || left(v.version, 8)\n           || CASE WHEN v.version LIKE '%+dirty' THEN ' dirty' ELSE '' END || coalesce(' ' || tg.target, '') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nb AS (\n  -- base: the picked version, else the newest main commit, else the oldest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i LIMIT 1)) AS version\n),\nsel AS (\n  -- base first, then the heads oldest first\n  SELECT vl.*, vl.version = b.version AS is_base, CASE WHEN vl.version = b.version THEN 0 ELSE vl.i END AS o\n  FROM vl, b\n  WHERE vl.version = b.version OR '__all' IN (${heads:sqlstring}) OR vl.version IN (${heads:sqlstring})\n),\nz AS (\n  -- one row per selected version and file (by content) with Z3 stats: mean over the iterations, so every file counts once\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version,\n         vpr_sha256,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS file,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS calls,\n         avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS sat,\n         avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS unknown,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS init,\n         avg((meta->'stats'->'z3_timing'->>'build')::float8) AS build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS assert,\n         avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS solve,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8) AS total,\n         avg(verify_s) AS verify\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND (${builds:raw} OR NOT coalesce(dirty, false))\n    AND status <> 'SKIPPED' AND backend_version IS NOT NULL\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n    AND meta->'stats' ? 'z3_timing'\n  GROUP BY 1, 2\n)\nSELECT CASE WHEN is_base THEN 'base ' ELSE '' END || sel.label AS \"Version\",\n       count(z.verify) AS \"Files\",\n       avg(z.verify) AS \"Mean (s)\",\n       min(z.verify) AS \"Min (s)\",\n       max(z.verify) AS \"Max (s)\",\n       var_samp(z.verify) AS \"Variance (s\u00b2)\",\n       stddev_samp(z.verify) AS \"Std dev (s)\",\n       (array_agg(z.file ORDER BY z.verify DESC NULLS LAST))[1] AS \"Slowest file\"\nFROM z JOIN sel USING (version)\nWHERE z.calls > 0\nGROUP BY sel.o, sel.is_base, sel.label\nORDER BY sel.o"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "title": "Helium on GitHub",
+      "type": "link",
+      "url": "https://github.com/viperproject/helium",
+      "targetBlank": true,
+      "icon": "external link"
+    },
+    {
+      "title": "Benchmark files",
+      "type": "link",
+      "url": "https://github.com/The-Ray-Man/HeliumBenchmarkData",
+      "targetBlank": true,
+      "icon": "external link"
+    },
+    {
+      "title": "Helium Stats",
+      "type": "dashboards",
+      "tags": [
+        "helium"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": false
+    }
+  ]
+}
