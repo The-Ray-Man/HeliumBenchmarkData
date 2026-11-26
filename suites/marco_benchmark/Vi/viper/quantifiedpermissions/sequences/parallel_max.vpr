@@ -12,17 +12,17 @@ method parallel_max(a:Ref, start:Int, end:Int, kperm: Perm) returns (mx: Int, po
   requires acc(a.array, wildcard)
   requires 0 <= start && start < end && end < |a.array|
   requires kperm >= none
-  requires forall i:Int, j:Int :: i in [start..end) && j in [start..end) && i != j ==> a.array[i] != a.array[j]
+  requires forall i:Int, j:Int :: {(i in [start..end)), (j in [start..end))} {(i in [start..end)), a.array[j]} {(j in [start..end)), a.array[i]} {a.array[i], a.array[j]} i in [start..end) && j in [start..end) && i != j ==> a.array[i] != a.array[j]
   requires forall i:Int :: i in [start..end) ==> acc(a.array[i].value, kperm)
   requires |a.array| >= 1
   requires none < kperm && kperm < write
   ensures acc(a.array, wildcard)
   ensures end < |a.array|
-  ensures forall i:Int, j:Int :: i in [start..end) && j in [start..end) && i != j ==> a.array[i] != a.array[j]
+  ensures forall i:Int, j:Int :: {(i in [start..end)), (j in [start..end))} {(i in [start..end)), a.array[j]} {(j in [start..end)), a.array[i]} {a.array[i], a.array[j]} i in [start..end) && j in [start..end) && i != j ==> a.array[i] != a.array[j]
   ensures forall i:Int :: i in [start..end) ==> acc(a.array[i].value, kperm)
   ensures start<=pos && pos<end
   ensures a.array[pos].value == mx
-  ensures (forall l: Int :: l in [start..end) ==> a.array[l].value<=mx)
+  ensures (forall l: Int :: {(l in [start..end))} {a.array[l]} l in [start..end) ==> a.array[l].value<=mx)
 {
     var middle:Int
     var ml: Int
@@ -57,7 +57,7 @@ method parallel_max(a:Ref, start:Int, end:Int, kperm: Perm) returns (mx: Int, po
         inhale forall i3:Int :: i3 in [start..middle) ==> acc(a.array[i3].value, (1 / 2) * kperm)
         inhale start<=posl && posl<middle
         inhale a.array[posl].value == ml
-        inhale (forall l1: Int :: l1 in [start..middle) ==> a.array[l1].value <= ml)
+        inhale (forall l1: Int :: {(l1 in [start..middle))} {a.array[l1]} l1 in [start..middle) ==> a.array[l1].value <= ml)
 
         // join mr, posr := tr
         inhale acc(a.array, wildcard)
@@ -65,7 +65,7 @@ method parallel_max(a:Ref, start:Int, end:Int, kperm: Perm) returns (mx: Int, po
         inhale forall i5:Int :: i5 in [middle..end) ==> acc(a.array[i5].value, (1 / 2) * kperm)
         inhale middle<=posr && posr<end
         inhale a.array[posr].value == mr
-        inhale (forall l2: Int :: l2 in [middle..end) ==> a.array[l2].value <= mr)
+        inhale (forall l2: Int :: {(l2 in [middle..end))} {a.array[l2]} l2 in [middle..end) ==> a.array[l2].value <= mr)
 
         mx := ml>mr ? ml : mr
         if (mx == ml) { pos := posl } else { pos := posr }
@@ -75,7 +75,7 @@ method parallel_max(a:Ref, start:Int, end:Int, kperm: Perm) returns (mx: Int, po
     }
 
     // ensure proper framing
-    assert forall i6:Int :: i6 in [start..end) ==> a.array[i6].value == old(a.array[i6].value)
+    assert forall i6:Int :: {(i6 in [start..end))} {old(a.array[i6])} i6 in [start..end) ==> a.array[i6].value == old(a.array[i6].value)
 }
 
 

@@ -49,21 +49,21 @@ domain list {
   }
 
   axiom type_of_Cons {
-    forall head: Int, tail: list :: type(Cons(head, tail)) == type_Cons()
+    forall head: Int, tail: list :: {type(Cons(head, tail))} type(Cons(head, tail)) == type_Cons()
   }
 
   axiom type_existence {
-    forall xs: list ::
+    forall xs: list :: {type(xs)}
          type(xs) == type_Nil()
       || type(xs) == type_Cons()
   }
 
   axiom type_is_Nil {
-    forall xs: list :: type(xs) == type_Nil() <==> is_Nil(xs)
+    forall xs: list :: {type(xs)} {is_Nil(xs)} type(xs) == type_Nil() <==> is_Nil(xs)
   }
 
   axiom type_IsElem {
-    forall xs: list :: type(xs) == type_Cons() <==> is_Cons(xs)
+    forall xs: list :: {type(xs)} {is_Cons(xs)} type(xs) == type_Cons() <==> is_Cons(xs)
   }
 }
 
@@ -75,11 +75,11 @@ method test_types(x: list) {
 /* Prove some properties of lists */
 method test_quantifiers() {
     /* The elements of a deconstructed Cons are equivalent to the corresponding arguments of Cons */
-    assert forall head: Int, tail: list, xs: list ::
+    assert forall head: Int, tail: list, xs: list :: {is_Cons(xs), Cons(head, tail)} {head_Cons(xs), Cons(head, tail)} {tail_Cons(xs), Cons(head, tail)}
       is_Cons(xs) ==> (head == head_Cons(xs) && tail == tail_Cons(xs) <==> Cons(head, tail) == xs)
 
     /* Two Cons are equal iff their constructors' arguments are equal */
-    assert forall head1: Int, head2: Int, tail1: list, tail2: list ::
+    assert forall head1: Int, head2: Int, tail1: list, tail2: list :: {Cons(head1, tail1), Cons(head2, tail2)}
       Cons(head1, tail1) == Cons(head2, tail2) <==> head1 == head2 && tail1 == tail2
 }
 

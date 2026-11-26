@@ -19,7 +19,7 @@ domain Array {
   }
 
   axiom length_nonneg {
-    forall a: Array :: len(a) >= 0
+    forall a: Array :: {len(a)} len(a) >= 0
   }
 }
 
@@ -72,7 +72,7 @@ method addAtEnd(this: Ref, elem: Int)
   ensures acc(AList(this))
   ensures length(this) == old(length(this)) + 1
   ensures itemAt(this, length(this) - 1) == elem
-  ensures forall i: Int :: 0 <= i && i < old(length(this)) ==> itemAt(this, i) == old(itemAt(this, i))
+  ensures forall i: Int :: {old(itemAt(this, i))} 0 <= i && i < old(length(this)) ==> itemAt(this, i) == old(itemAt(this, i))
   ensures itemAt(this, old(length(this))) == elem
 {
   unfold acc(AList(this))
@@ -81,7 +81,7 @@ method addAtEnd(this: Ref, elem: Int)
     var a: Array // allocate fresh array of double size:
     inhale len(a) == len(this.elems) * 2 && forall i: Int :: 0 <= i && i < len(a) ==> acc(loc(a,i).val)
     // simulate memcpy from old array to new
-    inhale forall i:Int :: 0 <= i && i < len(this.elems) ==> loc(a,i).val == loc(this.elems,i).val
+    inhale forall i:Int :: {loc(a, i)} {loc(this.elems, i)} 0 <= i && i < len(this.elems) ==> loc(a,i).val == loc(this.elems,i).val
     this.elems := a
   }
 
@@ -98,9 +98,9 @@ method insert(this: Ref, elem: Int) returns (j: Int)
   ensures acc(AList(this))
   ensures 0 <= j && j < length(this)
   ensures length(this) == old(length(this)) + 1
-  ensures forall k: Int :: 0 <= k && k < j ==> itemAt(this, k) == old(itemAt(this, k))
+  ensures forall k: Int :: {old(itemAt(this, k))} 0 <= k && k < j ==> itemAt(this, k) == old(itemAt(this, k))
   ensures itemAt(this, j) == elem
-  ensures forall k: Int :: j < k && k < length(this) ==> itemAt(this, k) == old(itemAt(this, k - 1))
+  ensures forall k: Int :: {itemAt(this, k)} j < k && k < length(this) ==> itemAt(this, k) == old(itemAt(this, k - 1))
 {
   j := 0
   while (j < length(this) && itemAt(this,j) < elem)

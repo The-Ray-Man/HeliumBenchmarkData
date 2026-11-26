@@ -8,11 +8,11 @@ domain WellFoundedOrder[T]  {
 domain IntOrder  {
   
   axiom {
-    (forall i: Int ::0 <= i == (bounded(i): Bool))
+    (forall i: Int :: {(bounded(i): Bool)} 0 <= i == (bounded(i): Bool))
   }
   
   axiom {
-    (forall i: Int ::(forall j: Int ::i < j == (decreasing(i, j): Bool)))
+    (forall i: Int ::(forall j: Int :: {(decreasing(i, j): Bool)} i < j == (decreasing(i, j): Bool)))
   }
 }
 
@@ -127,7 +127,7 @@ function validSequence(this: Ref, s: Seq[Bool], n: Int): Bool
   requires this != null
 {
   |s| == n &&
-  (forall i: Int ::0 <= i && i < n && s[i] ==>
+  (forall i: Int :: {s[i]} 0 <= i && i < n && s[i] ==>
     2 <= i && s[i - 2] && s[i - 1] ||
     1 <= i && i < n - 1 && s[i - 1] && s[i + 1] ||
     i < n - 2 && s[i + 1] && s[i + 2])
@@ -136,8 +136,8 @@ function validSequence(this: Ref, s: Seq[Bool], n: Int): Bool
 function unique1(this: Ref, s: Seq[Seq[Bool]]): Bool
   requires this != null
 {
-  (forall i: Int ::0 <= i && i < |s| ==>
-    (forall j: Int ::0 <= j && j < |s| && s[i] == s[j] ==> i == j))
+  (forall i: Int :: {s[i]} 0 <= i && i < |s| ==>
+    (forall j: Int :: {s[j]} 0 <= j && j < |s| && s[i] == s[j] ==> i == j))
 }
 
 function has_false_in_prefix(this: Ref, s: Seq[Bool], k: Int): Bool
@@ -269,7 +269,7 @@ method lemma_uniqueness_prefix(this: Ref, tid: Int, s1: Seq[Bool], s2: Seq[Bool]
       inhale indet < 2
       if (indet == 0) {
         exhale s3 == prefix ++ s1 && s4 == prefix ++ s2 && |s1| == |s2|
-        inhale (forall y1: Int ::0 <= y1 && y1 < y_hi ==>
+        inhale (forall y1: Int :: {s1[y1]} {s2[y1]} 0 <= y1 && y1 < y_hi ==>
             (s1[y1] == s2[y1]) == (s3[|prefix| + y1] == s4[|prefix| + y1]))
       } elseif (indet == 1) {
         inhale indet1 >= 0
@@ -312,8 +312,8 @@ method check_sat_lemma_existence_of_l(k: Int, l: Int, last: Seq[Seq[Bool]],
   requires 0 <= l
   requires l < k + 1
   requires 0 < |last| ==> 0 <= l
-  requires (forall z: Int ::0 <= z && z < |last| ==> l < |last[z]|)
-  requires (forall z: Int ::0 <= z && z < |last| ==> last[z][l] == false)
+  requires (forall z: Int :: {|last[z]|} 0 <= z && z < |last| ==> l < |last[z]|)
+  requires (forall z: Int :: {last[z][l]} 0 <= z && z < |last| ==> last[z][l] == false)
 {
   assert false
 }
@@ -325,9 +325,9 @@ method lemma_existence_of_l(this: Ref, tid: Int, last: Seq[Seq[Bool]], k: Int,
   requires 0 <= l
   requires l < k + 1
   requires 0 < |last| ==> 0 <= l
-  requires (forall z: Int ::0 <= z && z < |last| ==> l < |last[z]|)
-  requires (forall z: Int ::0 <= z && z < |last| ==> last[z][l] == false)
-  ensures (forall z: Int ::0 <= z && z < |last| ==>
+  requires (forall z: Int :: {|last[z]|} 0 <= z && z < |last| ==> l < |last[z]|)
+  requires (forall z: Int :: {last[z][l]} 0 <= z && z < |last| ==> last[z][l] == false)
+  ensures (forall z: Int :: {has_false_in_prefix(this, last[z], k)} 0 <= z && z < |last| ==>
       has_false_in_prefix(this, last[z], k))
 {
   var exc: Ref
@@ -353,11 +353,11 @@ method lemma_existence_of_l(this: Ref, tid: Int, last: Seq[Seq[Bool]], k: Int,
     inhale indet < 2
     if (indet == 0) {
       exhale 0 <= l &&
-        (forall z1: Int ::0 <= z1 && z1 < z_hi ==> l < |last[z1]|) &&
-        (forall z1: Int ::0 <= z1 && z1 < z_hi ==> last[z1][l] == false) &&
+        (forall z1: Int :: {|last[z1]|} 0 <= z1 && z1 < z_hi ==> l < |last[z1]|) &&
+        (forall z1: Int :: {last[z1][l]} 0 <= z1 && z1 < z_hi ==> last[z1][l] == false) &&
         l <= k &&
         0 <= l
-      inhale (forall z1: Int ::0 <= z1 && z1 < z_hi ==>
+      inhale (forall z1: Int :: {has_false_in_prefix(this, last[z1], k)} 0 <= z1 && z1 < z_hi ==>
           has_false_in_prefix(this, last[z1], k))
     } elseif (indet == 1) {
       inhale indet1 >= 0
@@ -407,7 +407,7 @@ method lemma_uniqueness_implies_unequal(this: Ref, tid: Int, res: Seq[Seq[Bool]]
   requires unique1(this, res)
   requires 0 <= j
   requires j < |res|
-  ensures (forall y: Int ::0 <= y && y < j ==>
+  ensures (forall y: Int :: {prefix ++ res[y]} 0 <= y && y < j ==>
       prefix ++ res[y] != prefix ++ res[j])
 {
   var exc: Ref
@@ -425,7 +425,7 @@ method lemma_uniqueness_implies_unequal(this: Ref, tid: Int, res: Seq[Seq[Bool]]
   var flatten3: void
   var excBeforeLoop: Ref
   exc := null
-  assert (forall y1: Int ::0 <= y1 && y1 < j ==> res[y1] != res[j])
+  assert (forall y1: Int :: {res[y1]} 0 <= y1 && y1 < j ==> res[y1] != res[j])
   flatten := 0
   lo_y := flatten
   y_hi := j
@@ -434,9 +434,9 @@ method lemma_uniqueness_implies_unequal(this: Ref, tid: Int, res: Seq[Seq[Bool]]
     inhale indet < 2
     if (indet == 0) {
       exhale j < |res| && (0 < y_hi ==> y_hi - 1 < |res|) &&
-        (forall y1: Int ::0 <= y1 && y1 < y_hi ==> res[y1] != res[j])
+        (forall y1: Int :: {res[y1]} 0 <= y1 && y1 < y_hi ==> res[y1] != res[j])
       inhale j < |res| && (0 < y_hi ==> y_hi - 1 < |res|) &&
-        (forall y1: Int ::0 <= y1 && y1 < y_hi ==>
+        (forall y1: Int :: {prefix ++ res[y1]} 0 <= y1 && y1 < y_hi ==>
           prefix ++ res[y1] != prefix ++ res[j])
     } elseif (indet == 1) {
       inhale indet1 >= 0
@@ -476,7 +476,7 @@ method lemma_uniqueness_implies_unequal(this: Ref, tid: Int, res: Seq[Seq[Bool]]
 method check_sat_lemma_unique_add_one(ini: Seq[Seq[Bool]], elm: Seq[Bool], this: Ref)
   requires this != null
   requires unique1(this, ini)
-  requires (forall y: Int ::0 <= y && y < |ini| ==> ini[y] != elm)
+  requires (forall y: Int :: {ini[y]} 0 <= y && y < |ini| ==> ini[y] != elm)
 {
   assert false
 }
@@ -485,7 +485,7 @@ method lemma_unique_add_one(this: Ref, tid: Int, ini: Seq[Seq[Bool]], elm: Seq[B
   returns (res: void)
   requires this != null
   requires unique1(this, ini)
-  requires (forall y: Int ::0 <= y && y < |ini| ==> ini[y] != elm)
+  requires (forall y: Int :: {ini[y]} 0 <= y && y < |ini| ==> ini[y] != elm)
   ensures unique1(this, ini ++ Seq(elm))
 {
   var exc: Ref
@@ -516,15 +516,15 @@ method lemma_unique_add_one(this: Ref, tid: Int, ini: Seq[Seq[Bool]], elm: Seq[B
     inhale indet < 2
     if (indet == 0) {
       exhale res1 == ini ++ Seq(elm) && |res1| == |ini| + 1 &&
-        (forall z1: Int ::0 <= z1 && z1 < z_hi &&
+        (forall z1: Int :: {ini[z1]} 0 <= z1 && z1 < z_hi &&
           (0 <= z1 && z1 < |ini| && ini[z1] == elm) ==>
           z1 == |ini|) &&
-        (forall y: Int, z1: Int ::0 <= z1 && z1 < z_hi &&
+        (forall y: Int, z1: Int :: {ini[y], res1[z1]} 0 <= z1 && z1 < z_hi &&
           (0 <= y && y < |ini|) &&
           ini[y] == res1[z1] ==>
           y == z1)
       inhale res1 == ini ++ Seq(elm) && |res1| == |ini| + 1 &&
-        (forall y: Int, z1: Int ::0 <= z1 && z1 < z_hi &&
+        (forall y: Int, z1: Int :: {res1[y], res1[z1]} 0 <= z1 && z1 < z_hi &&
           (0 <= y && y < |res1|) &&
           res1[y] == res1[z1] ==>
           y == z1)
@@ -541,14 +541,14 @@ method lemma_unique_add_one(this: Ref, tid: Int, ini: Seq[Seq[Bool]], elm: Seq[B
         invariant once ==>
           res1 == ini ++ Seq(elm) && |res1| == |ini| + 1 &&
           (0 <= z && z < |ini| && ini[z] == elm ==> z == |ini|) &&
-          (forall y: Int ::0 <= y && y < |ini| && ini[y] == res1[z] ==>
+          (forall y: Int :: {ini[y]} 0 <= y && y < |ini| && ini[y] == res1[z] ==>
             y == z) &&
           [(forperm
             obj: Ref [obj.int] :: obj.int == old[beforeFrame](obj.int)),
           true]
         invariant !once ==>
           res1 == ini ++ Seq(elm) && |res1| == |ini| + 1 &&
-          (forall y: Int ::0 <= y && y < |res1| && res1[y] == res1[z] ==>
+          (forall y: Int :: {res1[y]} 0 <= y && y < |res1| && res1[y] == res1[z] ==>
             y == z)
         decreases  
       {
@@ -571,7 +571,7 @@ method check_sat_lemma_has_false_in_prefix_mono(k2: Int, k: Int, s: Seq[Seq[Bool
   this: Ref)
   requires this != null
   requires k < k2
-  requires (forall y: Int ::0 <= y && y < |s| ==>
+  requires (forall y: Int :: {has_false_in_prefix(this, s[y], k)} 0 <= y && y < |s| ==>
       has_false_in_prefix(this, s[y], k))
 {
   assert false
@@ -582,10 +582,10 @@ method lemma_has_false_in_prefix_mono(this: Ref, tid: Int, s: Seq[Seq[Bool]],
   returns (res: void)
   requires this != null
   requires k < k2
-  requires (forall y: Int ::0 <= y && y < |s| ==>
+  requires (forall y: Int :: {has_false_in_prefix(this, s[y], k)} 0 <= y && y < |s| ==>
       has_false_in_prefix(this, s[y], k))
   ensures k < k2
-  ensures (forall y: Int ::0 <= y && y < |s| ==>
+  ensures (forall y: Int :: {has_false_in_prefix(this, s[y], k2)} 0 <= y && y < |s| ==>
       has_false_in_prefix(this, s[y], k2))
 {
   var exc: Ref
@@ -611,10 +611,10 @@ method lemma_has_false_in_prefix_mono(this: Ref, tid: Int, s: Seq[Seq[Bool]],
     inhale indet < 2
     if (indet == 0) {
       exhale k < k2 &&
-        (forall y1: Int ::0 <= y1 && y1 < y_hi ==>
+        (forall y1: Int :: {has_false_in_prefix(this, s[y1], k)} 0 <= y1 && y1 < y_hi ==>
           has_false_in_prefix(this, s[y1], k))
       inhale k < k2 &&
-        (forall y1: Int ::0 <= y1 && y1 < y_hi ==>
+        (forall y1: Int :: {has_false_in_prefix(this, s[y1], k2)} 0 <= y1 && y1 < y_hi ==>
           has_false_in_prefix(this, s[y1], k2))
     } elseif (indet == 1) {
       inhale indet1 >= 0
@@ -768,10 +768,10 @@ method countSequences(this: Ref, tid: Int, i: Int, testPresence: Seq[Bool])
     invariant (forall j2: Int ::
         { aloc(opt_get1(count), j2) }
         0 <= j2 && j2 < n ==> |res1[j2]| == aloc(opt_get1(count), j2).int)
-    invariant (forall z: Int, y: Int ::0 <= z && z < n &&
+    invariant (forall z: Int, y: Int :: {|res1[z]|, res1[z][y]} {|res1[z]|, validSequence(this, res1[z][y], z)} {validSequence(this, res1[z][y], z)} 0 <= z && z < n &&
         (0 <= y && y < |res1[z]|) ==>
         validSequence(this, res1[z][y], z))
-    invariant (forall z: Int ::0 <= z && z < n ==> unique1(this, res1[z])) 
+    invariant (forall z: Int :: {unique1(this, res1[z])} 0 <= z && z < n ==> unique1(this, res1[z])) 
   {
     flatten15 := Seq[Seq[Bool]]()
     last := flatten15
@@ -794,15 +794,15 @@ method countSequences(this: Ref, tid: Int, i: Int, testPresence: Seq[Bool])
           0 <= z && z < n ==> |res1[z]| == aloc(opt_get1(count), z).int)
       invariant aloc(opt_get1(count), n).int ==
         aloc(opt_get1(count), n - 1).int
-      invariant (forall y: Int ::0 <= y && y < j ==>
+      invariant (forall y: Int :: {validSequence(this, last[y], n)} 0 <= y && y < j ==>
           validSequence(this, last[y], n))
-      invariant (forall z: Int ::0 <= z && z < j ==> 0 < |last[z]|)
-      invariant (forall z: Int ::0 <= z && z < j ==> last[z][0] == false)
-      invariant (forall z: Int ::0 <= z && z < |res1| ==>
+      invariant (forall z: Int :: {|last[z]|} 0 <= z && z < j ==> 0 < |last[z]|)
+      invariant (forall z: Int :: {last[z][0]} 0 <= z && z < j ==> last[z][0] == false)
+      invariant (forall z: Int :: {unique1(this, res1[z])} 0 <= z && z < |res1| ==>
           unique1(this, res1[z]))
-      invariant (forall z: Int ::0 <= z && z < j ==>
+      invariant (forall z: Int :: {last[z]} 0 <= z && z < j ==>
           last[z] == Seq(false) ++ res1[n - 1][z])
-      invariant (forall z: Int ::0 <= z && z < j ==> last[z][0] == false)
+      invariant (forall z: Int :: {last[z][0]} 0 <= z && z < j ==> last[z][0] == false)
       invariant unique1(this, last) 
     {
       res3 := lemma_uniqueness_implies_unequal(this, tid, res1[n - 1], j, Seq(false))
@@ -835,11 +835,11 @@ method countSequences(this: Ref, tid: Int, i: Int, testPresence: Seq[Bool])
           { aloc(opt_get1(count), z) }
           0 <= z && z < n ==> |res1[z]| == aloc(opt_get1(count), z).int)
       invariant |last| == aloc(opt_get1(count), n).int
-      invariant (forall y: Int ::0 <= y && y < |last| ==>
+      invariant (forall y: Int :: {validSequence(this, last[y], n)} 0 <= y && y < |last| ==>
           validSequence(this, last[y], n))
-      invariant (forall y: Int ::0 <= y && y < |startBlock| ==>
+      invariant (forall y: Int :: {startBlock[y]} 0 <= y && y < |startBlock| ==>
           startBlock[y])
-      invariant (forall z: Int ::0 <= z && z < |last| ==>
+      invariant (forall z: Int :: {last[z]} 0 <= z && z < |last| ==>
           has_false_in_prefix(this, last[z], k - 1))
       invariant unique1(this, last) 
     {
@@ -863,16 +863,16 @@ method countSequences(this: Ref, tid: Int, i: Int, testPresence: Seq[Bool])
             0 <= z && z < n ==> |res1[z]| == aloc(opt_get1(count), z).int)
         invariant |nxtblock| == j1
         invariant aloc(opt_get1(count), n).int == countn
-        invariant (forall y: Int ::0 <= y && y < j1 ==>
+        invariant (forall y: Int :: {validSequence(this, nxtblock[y], n)} 0 <= y && y < j1 ==>
             validSequence(this, nxtblock[y], n))
         invariant 3 <= k
         invariant k == |startBlock|
-        invariant (forall y: Int ::0 <= y && y < k ==> startBlock[y])
-        invariant (forall y: Int ::0 <= y && y < j1 ==>
+        invariant (forall y: Int :: {startBlock[y]} 0 <= y && y < k ==> startBlock[y])
+        invariant (forall y: Int :: {nxtblock[y]} 0 <= y && y < j1 ==>
             !has_false_in_prefix(this, nxtblock[y], k - 1))
-        invariant (forall y: Int ::0 <= y && y < j1 ==>
+        invariant (forall y: Int :: {has_false_in_prefix(this, nxtblock[y], k)} 0 <= y && y < j1 ==>
             has_false_in_prefix(this, nxtblock[y], k))
-        invariant (forall y: Int ::0 <= y && y < j1 ==>
+        invariant (forall y: Int :: {nxtblock[y]} 0 <= y && y < j1 ==>
             nxtblock[y] == startBlock ++ Seq(false) ++ res1[n - k - 1][y])
         invariant unique1(this, nxtblock) 
       {
@@ -885,7 +885,7 @@ method countSequences(this: Ref, tid: Int, i: Int, testPresence: Seq[Bool])
         res6 := lemma_unique_add_one(this, tid, nxtblock, nxtelm)
         flatten26 := nxtblock ++ Seq(nxtelm)
         nxtblock := flatten26
-        assert (forall y: Int ::0 <= y && y < |nxtblock| &&
+        assert (forall y: Int :: {nxtblock[y]} 0 <= y && y < |nxtblock| &&
             nxtblock[y] == nxtelm ==>
             y == |nxtblock| - 1)
         flatten27 := j1 + 1
@@ -894,7 +894,7 @@ method countSequences(this: Ref, tid: Int, i: Int, testPresence: Seq[Bool])
       flatten28 := aloc(opt_get1(count), n).int +
         aloc(opt_get1(count), n - k - 1).int
       aloc(opt_get1(count), n).int := flatten28
-      assert (forall z: Int ::0 <= z && z < |last| ==>
+      assert (forall z: Int :: {has_false_in_prefix(this, last[z], k)} 0 <= z && z < |last| ==>
           has_false_in_prefix(this, last[z], k))
       flatten29 := last ++ nxtblock
       last := flatten29

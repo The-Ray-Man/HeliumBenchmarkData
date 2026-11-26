@@ -9,7 +9,7 @@ import "../_preambles/flows-new.vpr"
 domain FlowDom {
   function pc(f : FlowDom) : Int
   axiom positive {
-    forall p: FlowDom :: pc(p) >= 0
+    forall p: FlowDom :: {pc(p)} pc(p) >= 0
   }
 
   function fdEq(p1: FlowDom, p2:FlowDom) : Bool 
@@ -91,7 +91,7 @@ method alloc(i: FlowDom, X: Set[Ref]) returns (x: Ref, X1: Set[Ref])
   ensures X1 == Set(x)
   ensures forall z: Ref :: {z in X1} z in X1 ==> node(z)
   ensures fdEq(Iinf(x.intf, x), i)
-    && (forall y: Ref :: Iout(x.intf, y) == fdZero())
+    && (forall y: Ref :: {(select(out(x.intf), y): FlowDom)} Iout(x.intf, y) == fdZero())
   ensures intLeq(intCompSet(Set[Ref]()), intCompSet(Set(x)))
 {
   x := new(*)

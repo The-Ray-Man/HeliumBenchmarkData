@@ -27,7 +27,7 @@ function sum_list(i: Int, hi: Int, ar: Seq[Int]): Int
 function sum_array(i: Int, lo: Int, hi: Int, ar: Seq[Ref]): Int
   requires (0 <= lo) && (lo <= i) && (i <= hi)
   requires hi <= |ar|
-  requires forall j: Int, k: Int :: 0 <= j && j < hi && 0 <= k && k < hi && j != k ==> ar[j] != ar[k]
+  requires forall j: Int, k: Int :: {ar[j], ar[k]} 0 <= j && j < hi && 0 <= k && k < hi && j != k ==> ar[j] != ar[k]
   requires (forall k: Int :: (lo <= k) && (k < hi) ==> acc(ar[k].Ref__Integer_value, wildcard))
 {
   (i < hi ? ar[i].Ref__Integer_value + sum_array(i + 1, lo, hi, ar) : 0)
@@ -37,7 +37,7 @@ function sum_square(i: Int, lo: Int, hi: Int, step: Int, min: Int, max: Int, ar:
   requires (0 <= lo) && (lo <= hi) && (hi <= step) && (step > 0)
   requires (0 <= min) && (min <= i) && (i <= max)
   requires max <= |ar|
-  requires forall j: Int, k: Int :: 0 <= j && j < |ar| && 0 <= k && k < |ar| && j != k ==> ar[j] != ar[k]
+  requires forall j: Int, k: Int :: {ar[j], ar[k]} 0 <= j && j < |ar| && 0 <= k && k < |ar| && j != k ==> ar[j] != ar[k]
   requires (forall k: Int :: (min <= k) && (k < max) && (lo <= k % step) && (k % step < hi) ==> acc(ar[k].Ref__Integer_value, wildcard))
 {
   (i < max ? ((lo <= i % step) && (i % step < hi) ? ar[i].Ref__Integer_value : 0) + sum_square(i + 1, lo, hi, step, min, max, ar) : 0)
@@ -47,7 +47,7 @@ function count_square(i: Int, lo: Int, hi: Int, step: Int, min: Int, max: Int, a
   requires (0 <= lo) && (lo <= hi) && (hi <= step) && (step > 0)
   requires (0 <= min) && (min <= i) && (i <= max)
   requires max <= |ar|
-  requires forall j: Int, k: Int :: 0 <= j && j < max && 0 <= k && k < max && j != k ==> ar[j] != ar[k]
+  requires forall j: Int, k: Int :: {ar[j], ar[k]} 0 <= j && j < max && 0 <= k && k < max && j != k ==> ar[j] != ar[k]
   requires (forall k: Int :: (min <= k) && (k < max) && (lo <= k % step) && (k % step < hi) ==> acc(ar[k].Ref__Integer_value, wildcard))
 {
   (i < max ? ((lo <= i % step) && (i % step < hi) && (ar[i].Ref__Integer_value == v) ? 1 : 0) + count_square(i + 1, lo, hi, step, min, max, ar, v) : 0)
@@ -63,7 +63,7 @@ function count_list(i: Int, hi: Int, ar: Seq[Int], v: Int): Int
 function count_array(i: Int, hi: Int, ar: Seq[Ref], v: Int): Int
   requires (0 <= i) && (i <= hi)
   requires hi <= |ar|
-  requires forall j: Int, k: Int :: 0 <= j && j < hi && 0 <= k && k < hi && j != k ==> ar[j] != ar[k]
+  requires forall j: Int, k: Int :: {ar[j], ar[k]} 0 <= j && j < hi && 0 <= k && k < hi && j != k ==> ar[j] != ar[k]
   requires (forall k: Int :: (0 <= k) && (k < hi) ==> acc(ar[k].Ref__Integer_value, wildcard))
 {
   (i < hi ? (ar[i].Ref__Integer_value == v ? 1 : 0) + count_array(i + 1, hi, ar, v) : 0)
@@ -73,10 +73,10 @@ method Ref__loop_main_76(diz: Ref, current_thread_id: Int, P: Int, hist: Seq[Ref
   requires diz != null
   requires current_thread_id >= 0
   requires P <= |hist|
-  requires forall j: Int, k: Int :: 0 <= j && j < P && 0 <= k && k < P && j != k ==> hist[j] != hist[k]
+  requires forall j: Int, k: Int :: {hist[j], hist[k]} 0 <= j && j < P && 0 <= k && k < P && j != k ==> hist[j] != hist[k]
   requires (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
   ensures (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
+  ensures (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
 {
   inhale false
 }
@@ -103,17 +103,17 @@ method Ref__loop_main_96(diz: Ref, current_thread_id: Int, P: Int, N: Int, M: In
   requires current_thread_id >= 0
   requires (M > 0) && (N > 0) && (P > 0)
   requires P <= |hist|
-  requires forall j: Int, k: Int :: 0 <= j && j < P && 0 <= k && k < P && j != k ==> hist[j] != hist[k]
+  requires forall j: Int, k: Int :: {hist[j], hist[k]} 0 <= j && j < P && 0 <= k && k < P && j != k ==> hist[j] != hist[k]
   requires (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
   requires M * N <= |matrix|
-  requires forall j: Int, k: Int :: 0 <= j && j < M*N && 0 <= k && k < M*N && j != k ==> matrix[j] != matrix[k]
+  requires forall j: Int, k: Int :: {matrix[j], matrix[k]} 0 <= j && j < M*N && 0 <= k && k < M*N && j != k ==> matrix[j] != matrix[k]
   requires (forall j: Int :: (0 <= j) && (j < M * N) ==> acc(matrix[j].Ref__Integer_value, 1 / 4))
-  requires (forall i: Int, j: Int :: (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> Ref__multidim_index_2(M, N, i, j) < |matrix|)
-  requires (forall i: Int, j: Int :: (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (0 <= matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value) && (matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value < P))
+  requires (forall i: Int, j: Int :: {Ref__multidim_index_2(M, N, i, j)} (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> Ref__multidim_index_2(M, N, i, j) < |matrix|)
+  requires (forall i: Int, j: Int :: {matrix[Ref__multidim_index_2(M, N, i, j)]} (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (0 <= matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value) && (matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value < P))
   ensures (M > 0) && (N > 0) && (P > 0)
   ensures (forall j: Int :: (0 <= j) && (j < M * N) ==> acc(matrix[j].Ref__Integer_value, 1 / 4))
   ensures (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == old(hist[k].Ref__Integer_value) + count_array(0, M * N, matrix, k)))
+  ensures (forall k: Int :: {old(hist[k])} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == old(hist[k].Ref__Integer_value) + count_array(0, M * N, matrix, k)))
 {
   inhale false
 }
@@ -124,9 +124,9 @@ method Ref__loop_body_96(diz: Ref, current_thread_id: Int, matrix: Seq[Ref], j: 
   requires (M > 0) && (N > 0) && (P > 0)
   requires (0 <= i) && (i < M) && ((0 <= j) && (j < N))
   requires P <= |hist|
-  requires forall j1: Int, k: Int :: 0 <= j1 && j1 < P && 0 <= k && k < P && j1 != k ==> hist[j1] != hist[k]
+  requires forall j1: Int, k: Int :: {hist[j1], hist[k]} 0 <= j1 && j1 < P && 0 <= k && k < P && j1 != k ==> hist[j1] != hist[k]
   requires (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  requires (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
+  requires (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
   requires Ref__multidim_index_2(M, N, i, j) < |matrix|
   requires acc(matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value, 1 / 4)
   requires (0 <= matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value) && (matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value < P)
@@ -134,7 +134,7 @@ method Ref__loop_body_96(diz: Ref, current_thread_id: Int, matrix: Seq[Ref], j: 
   ensures (0 <= i) && (i < M) && ((0 <= j) && (j < N))
   ensures acc(matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value, 1 / 4)
   ensures (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == (matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value == k ? 1 : 0)))
+  ensures (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == (matrix[Ref__multidim_index_2(M, N, i, j)].Ref__Integer_value == k ? 1 : 0)))
 {
   var __flatten_1: Int
   var __flatten_6: Int
@@ -158,17 +158,17 @@ method Ref__histogram(diz: Ref, current_thread_id: Int, M: Int, N: Int, matrix: 
   requires current_thread_id >= 0
   requires (M > 0) && (N > 0) && (P > 0)
   requires M * N <= |matrix|
-  requires forall j: Int, k: Int :: 0 <= j && j < M*N && 0 <= k && k < M*N && j != k ==> matrix[j] != matrix[k]
+  requires forall j: Int, k: Int :: {matrix[j], matrix[k]} 0 <= j && j < M*N && 0 <= k && k < M*N && j != k ==> matrix[j] != matrix[k]
   requires (forall j1: Int :: (0 <= j1) && (j1 < M * N) ==> acc(matrix[j1].Ref__Integer_value, 1 / 2))
-  requires (forall i1: Int, j1: Int :: (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (0 <= matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value) && (matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value < P))
+  requires (forall i1: Int, j1: Int :: {matrix[Ref__multidim_index_2(M, N, i1, j1)]} (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (0 <= matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value) && (matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value < P))
   requires P <= |hist|
-  requires forall j: Int, k: Int :: 0 <= j && j < P && 0 <= k && k < P && j != k ==> hist[j] != hist[k]
+  requires forall j: Int, k: Int :: {hist[j], hist[k]} 0 <= j && j < P && 0 <= k && k < P && j != k ==> hist[j] != hist[k]
   requires (forall i1: Int :: (0 <= i1) && (i1 < P) ==> acc(hist[i1].Ref__Integer_value, write))
   ensures (forall j1: Int :: (0 <= j1) && (j1 < M * N) ==> acc(matrix[j1].Ref__Integer_value, 1 / 2))
   ensures (forall i1: Int :: (0 <= i1) && (i1 < P) ==> acc(hist[i1].Ref__Integer_value, write))
   ////:: UnexpectedOutput(postcondition.violated:assertion.false, /silicon/issue/280/)
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == count_array(0, M * N, matrix, k)))
-  ensures (forall i1: Int, j1: Int :: (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value == old(matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value)))
+  ensures (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == count_array(0, M * N, matrix, k)))
+  ensures (forall i1: Int, j1: Int :: {old(Ref__multidim_index_2(M, N, i1, j1))} {old(matrix[Ref__multidim_index_2(M, N, i1, j1)])} (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value == old(matrix[Ref__multidim_index_2(M, N, i1, j1)].Ref__Integer_value)))
 {
   Ref__loop_main_76(diz, current_thread_id, P, hist)
   Ref__loop_main_96(diz, current_thread_id, P, N, M, matrix, hist)

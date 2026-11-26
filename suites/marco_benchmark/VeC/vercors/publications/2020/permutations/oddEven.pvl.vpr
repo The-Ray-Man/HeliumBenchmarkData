@@ -8,11 +8,11 @@ domain WellFoundedOrder[T]  {
 domain IntOrder  {
   
   axiom {
-    (forall i: Int ::0 <= i == (bounded(i): Bool))
+    (forall i: Int :: {(bounded(i): Bool)} 0 <= i == (bounded(i): Bool))
   }
   
   axiom {
-    (forall i: Int ::(forall j: Int ::i < j == (decreasing(i, j): Bool)))
+    (forall i: Int ::(forall j: Int :: {(decreasing(i, j): Bool)} i < j == (decreasing(i, j): Bool)))
   }
 }
 
@@ -88,14 +88,14 @@ field bool: Bool
 
 function counter(ys: Seq[Int], element: Int): Int
   ensures 0 <= result
-  ensures (forall j: Int ::0 <= j && j < |ys| ==> element != ys[j]) ==>
+  ensures (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element != ys[j]) ==>
     result == 0
   ensures result == 0 ==>
-    (forall j: Int ::0 <= j && j < |ys| ==> element != ys[j])
-  ensures (forall j: Int ::0 <= j && j < |ys| ==> element == ys[j]) ==>
+    (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element != ys[j])
+  ensures (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element == ys[j]) ==>
     result == |ys|
   ensures result == |ys| ==>
-    (forall j: Int ::0 <= j && j < |ys| ==> element == ys[j])
+    (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element == ys[j])
   ensures result <= |ys|
   ensures (element in ys) ==> 0 < result
   ensures 0 < result ==> (element in ys)
@@ -117,25 +117,25 @@ function swap(xs: Seq[Int], i: Int, j: Int, k: Int): Seq[Int]
   requires k < |xs| + 1
   ensures |result| == |xs| - k
   ensures j < k ==>
-    (forall l: Int ::0 <= l && l < |result| ==> result[l] == xs[l + k])
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| ==> result[l] == xs[l + k])
   ensures j <= k ==>
-    (forall l: Int ::0 <= l && l < |result| && l + k != j ==>
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| && l + k != j ==>
       result[l] == xs[l + k])
   ensures j <= k && (0 <= j - k && j - k < |result|) ==>
     result[j - k] == xs[i]
   ensures i < k ==>
-    (forall l: Int ::0 <= l && l < |result| && l + k != j ==>
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| && l + k != j ==>
       result[l] == xs[l + k])
   ensures i < k && (0 <= j - k && j - k < |result|) ==>
     result[j - k] == xs[i]
   ensures i <= k ==>
-    (forall l: Int ::0 <= l && l < |result| && (l + k != i && l + k != j) ==>
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| && (l + k != i && l + k != j) ==>
       result[l] == xs[l + k])
   ensures i <= k && (0 <= i - k && i - k < |result|) ==>
     result[i - k] == xs[j]
   ensures i <= k && (0 <= j - k && j - k < |result|) ==>
     result[j - k] == xs[i]
-  ensures (forall l: Int ::0 <= l && l < |result| &&
+  ensures (forall l: Int :: {result[l]} 0 <= l && l < |result| &&
       (l + k != i && l + k != j) ==>
       result[l] == xs[l + k])
   ensures 0 <= i - k && i - k < |result| ==> result[i - k] == xs[j]
@@ -153,7 +153,7 @@ function swap(xs: Seq[Int], i: Int, j: Int, k: Int): Seq[Int]
 function isApermutation(xs: Seq[Int], ys: Seq[Int]): Bool
 {
   |xs| == |ys| &&
-  (forall l: Int ::0 <= l && l < |xs| ==>
+  (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
     counter(xs, xs[l]) == counter(ys, xs[l]))
 }
 
@@ -173,7 +173,7 @@ function property2(xs: Seq[Int], ys: Seq[Int]): Bool
 {
   (forall i: Int ::0 <= i && i < |ys| / 2 && 2 * (i + 1) < |ys| ==>
     ys[2 * i + 1] <= ys[2 * (i + 1)]) ==>
-  (forall i: Int ::0 <= i && i < |ys| ==> xs[i] == ys[i])
+  (forall i: Int :: {xs[i]} {ys[i]} 0 <= i && i < |ys| ==> xs[i] == ys[i])
 }
 
 function aloc(a: array, i: Int): Ref
@@ -303,7 +303,7 @@ method check_sat_lemma_concat(xs: Seq[Int], ys: Seq[Int], this: Ref)
       xs[2 * i] <= xs[2 * i + 1])
   requires (forall i: Int ::0 <= i && i < |ys| / 2 && 2 * (i + 1) < |ys| ==>
       ys[2 * i + 1] <= ys[2 * (i + 1)])
-  requires (forall i: Int ::0 <= i && i < |xs| ==> xs[i] == ys[i])
+  requires (forall i: Int :: {xs[i]} {ys[i]} 0 <= i && i < |xs| ==> xs[i] == ys[i])
 {
   assert false
 }
@@ -316,7 +316,7 @@ method lemma_concat(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int])
       xs[2 * i] <= xs[2 * i + 1])
   requires (forall i: Int ::0 <= i && i < |ys| / 2 && 2 * (i + 1) < |ys| ==>
       ys[2 * i + 1] <= ys[2 * (i + 1)])
-  requires (forall i: Int ::0 <= i && i < |xs| ==> xs[i] == ys[i])
+  requires (forall i: Int :: {xs[i]} {ys[i]} 0 <= i && i < |xs| ==> xs[i] == ys[i])
   ensures (forall i: Int ::0 <= i && i < |ys| / 2 && 2 * (i + 1) < |ys| ==>
       ys[2 * i] <= ys[2 * i + 1])
   ensures (forall i: Int ::0 <= i && i < |ys| / 2 && 2 * (i + 1) < |ys| ==>
@@ -379,7 +379,7 @@ method lemma_odd(this: Ref, tid: Int, xs: Seq[Int]) returns (res: void)
       xs[2 * i] <= xs[2 * i + 1])
   requires (forall i: Int ::0 <= i && i < |xs| / 2 && 2 * (i + 1) < |xs| ==>
       xs[2 * i + 1] <= xs[2 * (i + 1)])
-  ensures (forall i: Int ::0 <= i && i < |xs| - 1 ==> xs[i] <= xs[i + 1])
+  ensures (forall i: Int :: {xs[i]} 0 <= i && i < |xs| - 1 ==> xs[i] <= xs[i + 1])
 {
   var exc: Ref
   var return: void
@@ -397,7 +397,7 @@ method lemma_odd(this: Ref, tid: Int, xs: Seq[Int]) returns (res: void)
     invariant exc == excBeforeLoop
     invariant 0 <= k
     invariant k < |xs| / 2 + 1
-    invariant (forall t: Int ::0 <= t && t < 2 * k ==> xs[t] <= xs[t + 1]) 
+    invariant (forall t: Int :: {xs[t]} 0 <= t && t < 2 * k ==> xs[t] <= xs[t + 1]) 
   {
     res1 := lemma_odd_helper(this, tid, xs, k)
     flatten1 := k + 1
@@ -457,7 +457,7 @@ method lemma_even(this: Ref, tid: Int, xs: Seq[Int]) returns (res: void)
       xs[2 * i] <= xs[2 * i + 1])
   requires (forall i: Int ::0 <= i && i < |xs| / 2 && 2 * (i + 1) < |xs| ==>
       xs[2 * i + 1] <= xs[2 * (i + 1)])
-  ensures (forall i: Int ::0 <= i && i < |xs| - 1 ==> xs[i] <= xs[i + 1])
+  ensures (forall i: Int :: {xs[i]} 0 <= i && i < |xs| - 1 ==> xs[i] <= xs[i + 1])
 {
   var exc: Ref
   var return: void
@@ -476,9 +476,9 @@ method lemma_even(this: Ref, tid: Int, xs: Seq[Int]) returns (res: void)
     invariant 0 <= k
     invariant k < |xs| / 2 + 1
     invariant k <= |xs| / 2 - 1 ==>
-      (forall t: Int ::0 <= t && t < 2 * k ==> xs[t] <= xs[t + 1])
+      (forall t: Int :: {xs[t]} 0 <= t && t < 2 * k ==> xs[t] <= xs[t + 1])
     invariant |xs| / 2 - 1 < k ==>
-      (forall t: Int ::0 <= t && t < 2 * k - 1 ==> xs[t] <= xs[t + 1]) 
+      (forall t: Int :: {xs[t]} 0 <= t && t < 2 * k - 1 ==> xs[t] <= xs[t + 1]) 
   {
     res1 := lemma_even_helper(this, tid, xs, k)
     flatten1 := k + 1
@@ -601,7 +601,7 @@ method check_sat_lemma_count_app_all(this: Ref)
 method lemma_count_app_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int])
   returns (res: void)
   requires this != null
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs ++ ys, xs[l])} {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs ++ ys, xs[l]) == counter(xs, xs[l]) + counter(ys, xs[l]))
 {
   var exc: Ref
@@ -620,7 +620,7 @@ method lemma_count_app_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int])
     invariant exc == excBeforeLoop
     invariant 0 <= k
     invariant k < |xs| + 1
-    invariant (forall l: Int ::0 <= l && l < k ==>
+    invariant (forall l: Int :: {counter(xs ++ ys, xs[l])} {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < k ==>
         counter(xs ++ ys, xs[l]) == counter(xs, xs[l]) + counter(ys, xs[l])) 
   {
     res1 := lemma_count_app(this, tid, xs, ys, xs[k])
@@ -746,12 +746,12 @@ method lemma_swap_permutation(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int],
   var res4: void
   var res5: void
   exc := null
-  assert (forall l: Int ::0 <= l && l < |ys| && (l != i && l != j) ==>
+  assert (forall l: Int :: {swap(xs, i, j, 0)[l]} {xs[l]} 0 <= l && l < |ys| && (l != i && l != j) ==>
       swap(xs, i, j, 0)[l] == xs[l])
-  assert (forall l: Int ::(0 <= i && i < |ys| ? i : 0) <= l &&
+  assert (forall l: Int :: {swap(xs, i, j, 0)[l]} (0 <= i && i < |ys| ? i : 0) <= l &&
       l < (0 <= i && i < |ys| ? i + 1 : 0) ==>
       swap(xs, i, j, 0)[l] == xs[j]) &&
-    (forall l: Int ::(0 <= j && j < |ys| ? j : 0) <= l &&
+    (forall l: Int :: {ys[l]} (0 <= j && j < |ys| ? j : 0) <= l &&
       l < (0 <= j && j < |ys| ? j + 1 : 0) ==>
       ys[l] == xs[i])
   assert ys ==
@@ -806,7 +806,7 @@ method lemma_swap_permutation_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int
   requires j < |xs|
   requires i < j
   requires ys == swap(xs, i, j, 0)
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
 {
   var exc: Ref
@@ -825,7 +825,7 @@ method lemma_swap_permutation_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int
     invariant exc == excBeforeLoop
     invariant 0 <= k
     invariant k < |xs| + 1
-    invariant (forall l: Int ::0 <= l && l < k ==>
+    invariant (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < k ==>
         counter(xs, xs[l]) == counter(ys, xs[l])) 
   {
     res1 := lemma_swap_permutation(this, tid, xs, ys, i, j, xs[k])
@@ -843,9 +843,9 @@ method check_sat_lemma_swap_permutation_trans(ys: Seq[Int], xs: Seq[Int], ts: Se
   requires this != null
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(ys, ys[l])} {counter(ts, ys[l])} 0 <= l && l < |xs| ==>
       counter(ys, ys[l]) == counter(ts, ys[l]))
 {
   assert false
@@ -857,11 +857,11 @@ method lemma_swap_permutation_trans(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[I
   requires this != null
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(ys, ys[l])} {counter(ts, ys[l])} 0 <= l && l < |xs| ==>
       counter(ys, ys[l]) == counter(ts, ys[l]))
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs, xs[l])} {counter(ts, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ts, xs[l]))
 {
   var exc: Ref
@@ -883,7 +883,7 @@ method check_sat_lemma_permutation_apply(ys: Seq[Int], this: Ref, j: Int, ts: Se
   requires i < j
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
   requires ts == swap(ys, i, j, 0)
 {
@@ -901,10 +901,10 @@ method lemma_permutation_apply(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int],
   requires i < j
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
   requires ts == swap(ys, i, j, 0)
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs, xs[l])} {counter(ts, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ts, xs[l]))
   ensures swap(ys, i, j, 0) == ys[i := ys[j]][j := ys[i]]
   ensures ys[i := ys[j]][j := ys[i]] == swap(ys, i, j, 0)
@@ -937,7 +937,7 @@ method check_sat_even_kernel(contrib: option[array], this: Ref, loopCounter: opt
   requires acc(aloc(opt_get1(loopCounter), 0).int, write)
   requires 0 <= aloc(opt_get1(loopCounter), 0).int
   requires |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 1
-  requires (forall i: Int ::0 <= i &&
+  requires (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
   requires (forall i: Int ::
@@ -960,7 +960,7 @@ method check_sat_even_kernel(contrib: option[array], this: Ref, loopCounter: opt
       0 <= i && i < alen(opt_get1(input)) ==>
       aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
   requires isApermutation(this.inp_seq_all[0], this.inp_seq_cur)
-  requires (forall i: Int ::0 <= i && i < |this.inp_seq_cur| ==>
+  requires (forall i: Int :: {this.inp_seq_cur[i]} {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i]} 0 <= i && i < |this.inp_seq_cur| ==>
       this.inp_seq_cur[i] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i])
 {
@@ -983,7 +983,7 @@ method even_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[a
   requires acc(aloc(opt_get1(loopCounter), 0).int, write)
   requires 0 <= aloc(opt_get1(loopCounter), 0).int
   requires |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 1
-  requires (forall i: Int ::0 <= i &&
+  requires (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
   requires (forall i: Int ::
@@ -1006,7 +1006,7 @@ method even_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[a
       0 <= i && i < alen(opt_get1(input)) ==>
       aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
   requires isApermutation(this.inp_seq_all[0], this.inp_seq_cur)
-  requires (forall i: Int ::0 <= i && i < |this.inp_seq_cur| ==>
+  requires (forall i: Int :: {this.inp_seq_cur[i]} {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i]} 0 <= i && i < |this.inp_seq_cur| ==>
       this.inp_seq_cur[i] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i])
   ensures input != (None(): option[array])
@@ -1021,7 +1021,7 @@ method even_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[a
   ensures acc(aloc(opt_get1(loopCounter), 0).int, write)
   ensures 0 <= aloc(opt_get1(loopCounter), 0).int
   ensures |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 1
-  ensures (forall i: Int ::0 <= i &&
+  ensures (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
   ensures (forall i: Int ::
@@ -1056,7 +1056,7 @@ method even_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[a
       2 * i + 1 < |this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int]| ==>
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][2 * i] <=
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][2 * i + 1]) ==>
-    (forall i: Int ::0 <= i &&
+    (forall i: Int :: {this.inp_seq_cur[i]} {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i]} 0 <= i &&
       i < |this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int]| ==>
       this.inp_seq_cur[i] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i])
@@ -1100,7 +1100,7 @@ method even_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[a
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][2 * i]) ==>
     !aloc(opt_get1(isSorted), 0).bool
   ensures aloc(opt_get1(isSorted), 0).bool ==>
-    (forall j: Int ::0 <= j && j < |this.inp_seq_cur| ==>
+    (forall j: Int :: {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j]} {this.inp_seq_cur[j]} 0 <= j && j < |this.inp_seq_cur| ==>
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j] ==
       this.inp_seq_cur[j])
 
@@ -1120,7 +1120,7 @@ method check_sat_odd_kernel(contrib: option[array], this: Ref, loopCounter: opti
   requires acc(aloc(opt_get1(loopCounter), 0).int, write)
   requires 0 <= aloc(opt_get1(loopCounter), 0).int
   requires |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 2
-  requires (forall i: Int ::0 <= i &&
+  requires (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 2 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
   requires (forall i: Int ::
@@ -1149,7 +1149,7 @@ method check_sat_odd_kernel(contrib: option[array], this: Ref, loopCounter: opti
       { aloc(opt_get1(input), i) }
       0 <= i && i < alen(opt_get1(input)) ==>
       aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
-  requires (forall i: Int ::0 <= i && i < |this.inp_seq_cur| ==>
+  requires (forall i: Int :: {this.inp_seq_cur[i]} 0 <= i && i < |this.inp_seq_cur| ==>
       this.inp_seq_cur[i] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1][i])
   requires (exists i: Int :: 0 <= i &&
@@ -1159,7 +1159,7 @@ method check_sat_odd_kernel(contrib: option[array], this: Ref, loopCounter: opti
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][2 * i]) ==>
     !aloc(opt_get1(isSorted), 0).bool
   requires aloc(opt_get1(isSorted), 0).bool ==>
-    (forall j: Int ::0 <= j && j < |this.inp_seq_cur| ==>
+    (forall j: Int :: {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j]} {this.inp_seq_cur[j]} 0 <= j && j < |this.inp_seq_cur| ==>
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j] ==
       this.inp_seq_cur[j])
   requires isApermutation(this.inp_seq_all[0], this.inp_seq_cur)
@@ -1183,7 +1183,7 @@ method odd_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[ar
   requires acc(aloc(opt_get1(loopCounter), 0).int, write)
   requires 0 <= aloc(opt_get1(loopCounter), 0).int
   requires |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 2
-  requires (forall i: Int ::0 <= i &&
+  requires (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 2 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
   requires (forall i: Int ::
@@ -1212,7 +1212,7 @@ method odd_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[ar
       { aloc(opt_get1(input), i) }
       0 <= i && i < alen(opt_get1(input)) ==>
       aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
-  requires (forall i: Int ::0 <= i && i < |this.inp_seq_cur| ==>
+  requires (forall i: Int :: {this.inp_seq_cur[i]} 0 <= i && i < |this.inp_seq_cur| ==>
       this.inp_seq_cur[i] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1][i])
   requires (exists i: Int :: 0 <= i &&
@@ -1222,7 +1222,7 @@ method odd_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[ar
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][2 * i]) ==>
     !aloc(opt_get1(isSorted), 0).bool
   requires aloc(opt_get1(isSorted), 0).bool ==>
-    (forall j: Int ::0 <= j && j < |this.inp_seq_cur| ==>
+    (forall j: Int :: {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j]} {this.inp_seq_cur[j]} 0 <= j && j < |this.inp_seq_cur| ==>
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j] ==
       this.inp_seq_cur[j])
   requires isApermutation(this.inp_seq_all[0], this.inp_seq_cur)
@@ -1238,7 +1238,7 @@ method odd_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[ar
   ensures acc(aloc(opt_get1(loopCounter), 0).int, write)
   ensures 0 <= aloc(opt_get1(loopCounter), 0).int
   ensures |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 2
-  ensures (forall i: Int ::0 <= i &&
+  ensures (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 2 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
   ensures (forall i: Int ::
@@ -1274,7 +1274,7 @@ method odd_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[ar
       |this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1]| ==>
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1][2 * i + 1] <=
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1][2 * (i + 1)]) ==>
-    (forall i: Int ::0 <= i &&
+    (forall i: Int :: {this.inp_seq_cur[i]} 0 <= i &&
       i < |this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1]| ==>
       this.inp_seq_cur[i] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1][i])
@@ -1330,7 +1330,7 @@ method odd_kernel(this: Ref, tid: Int, input: option[array], isSorted: option[ar
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1][2 * i + 1]) ==>
     !aloc(opt_get1(isSorted), 0).bool
   ensures aloc(opt_get1(isSorted), 0).bool ==>
-    (forall j: Int ::0 <= j && j < |this.inp_seq_cur| ==>
+    (forall j: Int :: {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j]} 0 <= j && j < |this.inp_seq_cur| ==>
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][j] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1][j])
 
@@ -1370,10 +1370,10 @@ method check_sat_sort(contrib: option[array], this: Ref, loopCounter: option[arr
       aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
   requires acc(this.inp_seq_all, 1 * write)
   requires |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 1
-  requires (forall i: Int ::0 <= i &&
+  requires (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
-  requires (forall i: Int ::0 <= i && i < |this.inp_seq_all[0]| ==>
+  requires (forall i: Int :: {this.inp_seq_all[0][i]} {this.inp_seq_cur[i]} 0 <= i && i < |this.inp_seq_all[0]| ==>
       this.inp_seq_all[0][i] == this.inp_seq_cur[i])
 {
   assert false
@@ -1415,10 +1415,10 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
       aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
   requires acc(this.inp_seq_all, 1 * write)
   requires |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 1
-  requires (forall i: Int ::0 <= i &&
+  requires (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
-  requires (forall i: Int ::0 <= i && i < |this.inp_seq_all[0]| ==>
+  requires (forall i: Int :: {this.inp_seq_all[0][i]} {this.inp_seq_cur[i]} 0 <= i && i < |this.inp_seq_all[0]| ==>
       this.inp_seq_all[0][i] == this.inp_seq_cur[i])
   ensures input != (None(): option[array])
   ensures isSorted != (None(): option[array])
@@ -1447,14 +1447,14 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
       aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
   ensures 0 <= aloc(opt_get1(loopCounter), 0).int
   ensures |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 1
-  ensures (forall i: Int ::0 <= i &&
+  ensures (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
       i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
       alen(opt_get1(input)) == |this.inp_seq_all[i]|)
-  ensures (forall i: Int ::0 <= i && i < |this.inp_seq_cur| ==>
+  ensures (forall i: Int :: {this.inp_seq_cur[i]} {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i]} 0 <= i && i < |this.inp_seq_cur| ==>
       this.inp_seq_cur[i] ==
       this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i])
   ensures aloc(opt_get1(isSorted), 0).bool
-  ensures (forall i: Int ::0 <= i && i < |this.inp_seq_cur| - 1 ==>
+  ensures (forall i: Int :: {this.inp_seq_cur[i]} 0 <= i && i < |this.inp_seq_cur| - 1 ==>
       this.inp_seq_cur[i] <= this.inp_seq_cur[i + 1])
   ensures isApermutation(this.inp_seq_all[0], this.inp_seq_cur)
 {
@@ -1504,7 +1504,7 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
     invariant acc(aloc(opt_get1(loopCounter), 0).int, write)
     invariant 0 <= aloc(opt_get1(loopCounter), 0).int
     invariant |this.inp_seq_all| == aloc(opt_get1(loopCounter), 0).int + 1
-    invariant (forall i: Int ::0 <= i &&
+    invariant (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
         i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
         alen(opt_get1(input)) == |this.inp_seq_all[i]|)
     invariant (forall i: Int ::
@@ -1526,11 +1526,11 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
         { aloc(opt_get1(input), i) }
         0 <= i && i < alen(opt_get1(input)) ==>
         aloc(opt_get1(input), i).int == this.inp_seq_cur[i])
-    invariant (forall i: Int ::0 <= i && i < |this.inp_seq_cur| ==>
+    invariant (forall i: Int :: {this.inp_seq_cur[i]} {this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i]} 0 <= i && i < |this.inp_seq_cur| ==>
         this.inp_seq_cur[i] ==
         this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int][i])
     invariant aloc(opt_get1(isSorted), 0).bool ==>
-      (forall i: Int ::0 <= i && i < |this.inp_seq_cur| - 1 ==>
+      (forall i: Int :: {this.inp_seq_cur[i]} 0 <= i && i < |this.inp_seq_cur| - 1 ==>
         this.inp_seq_cur[i] <= this.inp_seq_cur[i + 1])
     invariant isApermutation(this.inp_seq_all[0], this.inp_seq_cur) 
   {
@@ -1538,13 +1538,13 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
     flatten1 := true
     aloc(opt_get1(isSorted), flatten).bool := flatten1
     res1 := even_kernel(this, tid, input, isSorted, contrib, loopCounter)
-    assert (forall i: Int ::0 <= i &&
+    assert (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
         i < aloc(opt_get1(loopCounter), 0).int + 1 ==>
         alen(opt_get1(input)) == |this.inp_seq_all[i]|)
     flatten2 := this
     flatten3 := this.inp_seq_all ++ Seq(this.inp_seq_cur)
     flatten2.inp_seq_all := flatten3
-    assert (forall i: Int ::0 <= i &&
+    assert (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
         i < aloc(opt_get1(loopCounter), 0).int + 2 ==>
         alen(opt_get1(input)) == |this.inp_seq_all[i]|)
     res2 := odd_kernel(this, tid, input, isSorted, contrib, loopCounter)
@@ -1552,13 +1552,13 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
       res3 := lemma_concat(this, tid, this.inp_seq_all[aloc(opt_get1(loopCounter),
         0).int], this.inp_seq_all[aloc(opt_get1(loopCounter), 0).int + 1])
     }
-    assert (forall i: Int ::0 <= i &&
+    assert (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
         i < aloc(opt_get1(loopCounter), 0).int + 2 ==>
         alen(opt_get1(input)) == |this.inp_seq_all[i]|)
     flatten4 := this
     flatten5 := this.inp_seq_all ++ Seq(this.inp_seq_cur)
     flatten4.inp_seq_all := flatten5
-    assert (forall i: Int ::0 <= i &&
+    assert (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
         i < aloc(opt_get1(loopCounter), 0).int + 3 ==>
         alen(opt_get1(input)) == |this.inp_seq_all[i]|)
     if (aloc(opt_get1(isSorted), 0).bool &&
@@ -1573,7 +1573,7 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
         2])
     }
     assert aloc(opt_get1(isSorted), 0).bool ==>
-      (forall i: Int ::0 <= i && i < |this.inp_seq_cur| - 1 ==>
+      (forall i: Int :: {this.inp_seq_cur[i]} 0 <= i && i < |this.inp_seq_cur| - 1 ==>
         this.inp_seq_cur[i] <= this.inp_seq_cur[i + 1])
     flatten6 := 0
     lo_tid := flatten6
@@ -1663,7 +1663,7 @@ method sort(this: Ref, tid: Int, input: option[array], isSorted: option[array],
         inhale false
       }
     }
-    assert (forall i: Int ::0 <= i &&
+    assert (forall i: Int :: {|this.inp_seq_all[i]|} 0 <= i &&
         i < aloc(opt_get1(loopCounter), 0).int + 3 ==>
         alen(opt_get1(input)) == |this.inp_seq_all[i]|)
     assert acc(aloc(opt_get1(isSorted), 0).bool, 1 * write)

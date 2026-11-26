@@ -28,7 +28,7 @@ method add(struct: Ref, this: Ref)
   //   ensures forall o: Ref :: o in old(allNodes(struct)) ==> o != null
   // makes the example not terminate (with Z3 using up insane amounts of memory).
   //:: UnexpectedOutput(application.precondition:assertion.false, /silicon/issue/133/)
-  ensures forall o: Ref :: o in old(allNodes(struct)) ==> find(struct, o) == old(find(struct, o))
+  ensures forall o: Ref :: {(o in old(allNodes(struct)))} {old(find(struct, o))} o in old(allNodes(struct)) ==> find(struct, o) == old(find(struct, o))
 {
     unfold acc(inv(struct), write)
     this.parent := this
@@ -37,9 +37,9 @@ method add(struct: Ref, this: Ref)
 
 	inhale unfolding acc(inv(struct), write) in this.parent == this  // this gets arround issue #79 -- todo: fix
 
-	assert forall x: Ref :: x in old(allNodes(struct)) ==> (unfolding acc(inv(struct), write) in x.parent) == old(unfolding acc(inv(struct), write) in x.parent)
+	assert forall x: Ref :: {(x in old(allNodes(struct)))} x in old(allNodes(struct)) ==> (unfolding acc(inv(struct), write) in x.parent) == old(unfolding acc(inv(struct), write) in x.parent)
 
-	inhale forall o: Ref :: o in old(allNodes(struct)) ==> find(struct, o) == old(find(struct, o))
+	inhale forall o: Ref :: {(o in old(allNodes(struct)))} {old(find(struct, o))} o in old(allNodes(struct)) ==> find(struct, o) == old(find(struct, o))
 
 
 	// lemma -- todo: prove   forall o: Ref :: o in old(allNodes(struct)) ==> find(struct, o) == old(find(struct, o))
@@ -87,9 +87,9 @@ method unionn(struct: Ref, this: Ref, other: Ref)
   // Previously marked as /silicon/issue/122/
   // The cause of the failing precondition is probably the same as above.
   //:: UnexpectedOutput(application.precondition:assertion.false, /silicon/issue/133/)
-  ensures forall p: Ref, q: Ref :: p in allNodes(struct) && q in allNodes(struct) && old(find(struct, p) == find(struct, q)) ==> find(struct, p) == find(struct, q)
-  ensures forall p: Ref, q: Ref :: p in allNodes(struct) && q in allNodes(struct) && old(find(struct, p) == find(struct, this)) && old(find(struct, q) == find(struct, other)) ==> find(struct, p) == find(struct, q)
-  ensures forall p: Ref, q: Ref ::
+  ensures forall p: Ref, q: Ref :: {(p in allNodes(struct)), (q in allNodes(struct))} {(p in allNodes(struct)), old(find(struct, q))} {(p in allNodes(struct)), find(struct, q)} {(q in allNodes(struct)), old(find(struct, p))} {(q in allNodes(struct)), find(struct, p)} {old(find(struct, p)), old(find(struct, q))} {old(find(struct, p)), find(struct, q)} {old(find(struct, q)), find(struct, p)} p in allNodes(struct) && q in allNodes(struct) && old(find(struct, p) == find(struct, q)) ==> find(struct, p) == find(struct, q)
+  ensures forall p: Ref, q: Ref :: {(p in allNodes(struct)), (q in allNodes(struct))} {(p in allNodes(struct)), old(find(struct, q))} {(p in allNodes(struct)), find(struct, q)} {(q in allNodes(struct)), old(find(struct, p))} {(q in allNodes(struct)), find(struct, p)} {old(find(struct, p)), old(find(struct, q))} {old(find(struct, p)), find(struct, q)} {old(find(struct, q)), find(struct, p)} p in allNodes(struct) && q in allNodes(struct) && old(find(struct, p) == find(struct, this)) && old(find(struct, q) == find(struct, other)) ==> find(struct, p) == find(struct, q)
+  ensures forall p: Ref, q: Ref :: {(p in allNodes(struct)), (q in allNodes(struct))} {(p in allNodes(struct)), old(find(struct, q))} {(p in allNodes(struct)), find(struct, q)} {(q in allNodes(struct)), old(find(struct, p))} {(q in allNodes(struct)), find(struct, p)} {old(find(struct, p)), old(find(struct, q))} {old(find(struct, p)), find(struct, q)} {old(find(struct, q)), old(find(struct, p))} {old(find(struct, q)), find(struct, p)}
     p in allNodes(struct) && q in allNodes(struct) && old(find(struct, p) != find(struct, this)) && old(find(struct, q) != find(struct, other)) && old(find(struct, p) == find(struct, q)) ==> find(struct, p) == find(struct, q)
 {
 	var this1:Ref := find(struct, this)
@@ -101,8 +101,8 @@ method unionn(struct: Ref, this: Ref, other: Ref)
 	  fold acc(inv(struct), write)
 
       // todo: lemmas to prove
-      inhale forall p: Ref :: p in allNodes(struct) && old(find(struct, p)) == this1 ==> find(struct, p) == other1
-      inhale forall p: Ref :: p in allNodes(struct) && old(find(struct, p)) != this1 ==> find(struct, p) == old(find(struct, p))
+      inhale forall p: Ref :: {(p in allNodes(struct))} {old(find(struct, p))} p in allNodes(struct) && old(find(struct, p)) == this1 ==> find(struct, p) == other1
+      inhale forall p: Ref :: {(p in allNodes(struct))} {old(find(struct, p))} p in allNodes(struct) && old(find(struct, p)) != this1 ==> find(struct, p) == old(find(struct, p))
 	}
 }
 
@@ -113,7 +113,7 @@ predicate inv(this: Ref)
 {
     acc(this.nodes, write) && !(null in this.nodes) &&
     (forall n : Ref :: n in this.nodes ==> acc(n.parent, write)) &&
-    (forall q : Ref :: q in this.nodes ==> q.parent in this.nodes)
+    (forall q : Ref :: {(q in this.nodes)} {(q.parent in this.nodes)} q in this.nodes ==> q.parent in this.nodes)
 }
 
 function allNodes(this:Ref): Set[Ref]

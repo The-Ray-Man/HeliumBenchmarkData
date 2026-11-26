@@ -68,7 +68,7 @@ method Ref__loop_main_87(diz: Ref, current_thread_id: Int, P: Int, hist: Seq[Ref
   requires current_thread_id >= 0
   requires (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
   ensures (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
+  ensures (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
 {
   inhale false
 }
@@ -96,14 +96,14 @@ method Ref__loop_main_107(diz: Ref, current_thread_id: Int, step: Int, matrix: S
   requires (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
   requires N <= step
   requires (forall j: Int :: (0 <= j) && (j < M * step) && (j % step < N) ==> acc(matrix[j].Ref__Integer_value, p))
-  requires (forall i: Int, j: Int :: (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (0 <= matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value))
-  requires (forall i: Int, j: Int :: (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value < P))
+  requires (forall i: Int, j: Int :: {matrix[Ref__multidim_index_2(M, step, i, j)]} (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (0 <= matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value))
+  requires (forall i: Int, j: Int :: {matrix[Ref__multidim_index_2(M, step, i, j)]} (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value < P))
   ensures (p != none) && (M > 0) && (N > 0) && (step >= N) && (P > 0)
   ensures N <= step
   ensures (forall j: Int :: (0 <= j) && (j < M * step) && (j % step < N) ==> acc(matrix[j].Ref__Integer_value, p))
-  ensures (forall i: Int, j: Int :: (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value == old(matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value)))
+  ensures (forall i: Int, j: Int :: {old(Ref__multidim_index_2(M, step, i, j))} {old(matrix[Ref__multidim_index_2(M, step, i, j)])} (0 <= i) && (i < M) && (0 <= j) && (j < N) ==> (matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value == old(matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value)))
   ensures (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == old(hist[k].Ref__Integer_value) + count_square(0, 0, N, step, 0, M * step, matrix, k)))
+  ensures (forall k: Int :: {old(hist[k])} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == old(hist[k].Ref__Integer_value) + count_square(0, 0, N, step, 0, M * step, matrix, k)))
 {
   inhale false
 }
@@ -114,7 +114,7 @@ method Ref__loop_body_107(diz: Ref, current_thread_id: Int, p: Perm, step: Int, 
   requires (p != none) && (M > 0) && (N > 0) && (step >= N) && (P > 0)
   requires (0 <= i) && (i < M) && ((0 <= j) && (j < N))
   requires (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  requires (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
+  requires (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == 0))
   requires acc(matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value, p)
   requires 0 <= matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value
   requires matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value < P
@@ -123,7 +123,7 @@ method Ref__loop_body_107(diz: Ref, current_thread_id: Int, p: Perm, step: Int, 
   ensures acc(matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value, p)
   ensures matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value == old(matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value)
   ensures (forall k: Int :: (0 <= k) && (k < P) ==> acc(hist[k].Ref__Integer_value, write))
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == (matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value == k ? 1 : 0)))
+  ensures (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == (matrix[Ref__multidim_index_2(M, step, i, j)].Ref__Integer_value == k ? 1 : 0)))
 {
   var __flatten_1: Int
   var __flatten_6: Int
@@ -148,14 +148,14 @@ method Ref__histogram(diz: Ref, current_thread_id: Int, M: Int, N: Int, step: In
   requires (p != none) && (M > 0) && (N > 0) && (step >= N) && (P > 0)
   requires N <= step
   requires (forall j1: Int :: (0 <= j1) && (j1 < M * step) && (j1 % step < N) ==> acc(matrix[j1].Ref__Integer_value, p))
-  requires (forall i1: Int, j1: Int :: (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (0 <= matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value) && (matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value < P))
+  requires (forall i1: Int, j1: Int :: {matrix[Ref__multidim_index_2(M, step, i1, j1)]} (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (0 <= matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value) && (matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value < P))
   requires (forall i1: Int :: (0 <= i1) && (i1 < P) ==> acc(hist[i1].Ref__Integer_value, write))
   ensures (p != none) && (M > 0) && (N > 0) && (step >= N) && (P > 0)
   ensures N <= step
   ensures (forall j1: Int :: (0 <= j1) && (j1 < M * step) && (j1 % step < N) ==> acc(matrix[j1].Ref__Integer_value, p))
-  ensures (forall i1: Int, j1: Int :: (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value == old(matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value)))
+  ensures (forall i1: Int, j1: Int :: {old(Ref__multidim_index_2(M, step, i1, j1))} {old(matrix[Ref__multidim_index_2(M, step, i1, j1)])} (0 <= i1) && (i1 < M) && (0 <= j1) && (j1 < N) ==> (matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value == old(matrix[Ref__multidim_index_2(M, step, i1, j1)].Ref__Integer_value)))
   ensures (forall i1: Int :: (0 <= i1) && (i1 < P) ==> acc(hist[i1].Ref__Integer_value, write))
-  ensures (forall k: Int :: (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == count_square(0, 0, N, step, 0, M * step, matrix, k)))
+  ensures (forall k: Int :: {hist[k]} (0 <= k) && (k < P) ==> (hist[k].Ref__Integer_value == count_square(0, 0, N, step, 0, M * step, matrix, k)))
 {
   Ref__loop_main_87(diz, current_thread_id, P, hist)
   Ref__loop_main_107(diz, current_thread_id, step, matrix, P, N, M, p, hist)

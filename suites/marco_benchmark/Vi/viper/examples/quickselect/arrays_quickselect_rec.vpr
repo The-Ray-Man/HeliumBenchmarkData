@@ -53,12 +53,12 @@ method partition(a: IArray, left: Int, right: Int, pivotIndex: Int) returns (sto
   /* The pivot element is now stored at a[storeIndex] */
   ensures loc(a, storeIndex).val == old(loc(a, pivotIndex).val)
   /* All elements left (right) of the pivot are smaller than (at least as big as) the pivot */
-  ensures forall i: Int :: left <= i && i < storeIndex  ==> loc(a, i).val < loc(a, storeIndex).val
-  ensures forall i: Int :: storeIndex < i && i <= right ==> loc(a, storeIndex).val <= loc(a, i).val
+  ensures forall i: Int :: {loc(a, i)} left <= i && i < storeIndex  ==> loc(a, i).val < loc(a, storeIndex).val
+  ensures forall i: Int :: {loc(a, i)} storeIndex < i && i <= right ==> loc(a, storeIndex).val <= loc(a, i).val
   /* pw witnesses a permutation of the array segment */
   ensures |pw| == right + 1
-  ensures forall i: Int :: left <= i && i <= right ==> left <= pw[i] && pw[i] <= right
-  ensures forall i: Int, k: Int :: left <= i && i < k && k <= right ==> pw[i] != pw[k]
+  ensures forall i: Int :: {pw[i]} left <= i && i <= right ==> left <= pw[i] && pw[i] <= right
+  ensures forall i: Int, k: Int :: {pw[i], pw[k]} left <= i && i < k && k <= right ==> pw[i] != pw[k]
   /* The array segment has been permuted */
   ensures permuted(a, left, right, pw)
 {
@@ -95,12 +95,12 @@ method partition(a: IArray, left: Int, right: Int, pivotIndex: Int) returns (sto
     invariant forall i: Int :: left <= i && i <= right ==> acc(loc(a, i).val)
     invariant loc(a, right).val == pivotValue /* INV-PIV */
     /* All elements left (right) of the pivot are smaller than (at least as big as) the pivot */
-    invariant forall i: Int :: left <= i && i < storeIndex ==> loc(a, i).val < pivotValue
-    invariant forall i: Int :: storeIndex <= i && i < j ==> pivotValue <= loc(a, i).val
+    invariant forall i: Int :: {loc(a, i)} left <= i && i < storeIndex ==> loc(a, i).val < pivotValue
+    invariant forall i: Int :: {loc(a, i)} storeIndex <= i && i < j ==> pivotValue <= loc(a, i).val
     /* pw witnesses a permutation of the already visited array segment */
     invariant |pw| == right + 1
-    invariant forall i: Int :: left <= i && i <= right ==> left <= pw[i] && pw[i] <= right
-    invariant forall i: Int, k: Int :: left <= i && i < k && k <= right ==> pw[i] != pw[k]
+    invariant forall i: Int :: {pw[i]} left <= i && i <= right ==> left <= pw[i] && pw[i] <= right
+    invariant forall i: Int, k: Int :: {pw[i], pw[k]} left <= i && i < k && k <= right ==> pw[i] != pw[k]
     /* The array segment has been permuted */
     invariant permuted(a, left, right, pw)
   {
@@ -139,12 +139,12 @@ method select_rec(a: IArray, left: Int, right: Int, n: Int) returns (storeIndex:
   ensures forall i: Int :: left <= i && i <= right ==> acc(loc(a, i).val)
   /* From P1 and P2 it follows that loc(a, storeIndex).val is the n-th smallest element */
   ensures storeIndex == n /* P1 */
-  ensures forall i: Int :: left <= i && i < storeIndex  ==> loc(a, i).val <= loc(a, storeIndex).val /* P2 */
-  ensures forall i: Int :: storeIndex < i && i <= right ==> loc(a, storeIndex).val <= loc(a, i).val /* P3 */
+  ensures forall i: Int :: {loc(a, i)} left <= i && i < storeIndex  ==> loc(a, i).val <= loc(a, storeIndex).val /* P2 */
+  ensures forall i: Int :: {loc(a, i)} storeIndex < i && i <= right ==> loc(a, storeIndex).val <= loc(a, i).val /* P3 */
   /* pw witnesses a permutation of the array segment */
   ensures |pw| == right + 1
-  ensures forall i: Int :: left <= i && i <= right ==> left <= pw[i] && pw[i] <= right
-  ensures forall i: Int, j: Int :: left <= i && i < j && j <= right ==> pw[i] != pw[j]
+  ensures forall i: Int :: {pw[i]} left <= i && i <= right ==> left <= pw[i] && pw[i] <= right
+  ensures forall i: Int, j: Int :: {pw[i], pw[j]} left <= i && i < j && j <= right ==> pw[i] != pw[j]
   /* The array segment has been permuted */
   ensures permuted(a, left, right, pw)
 {
@@ -191,8 +191,8 @@ method select_rec(a: IArray, left: Int, right: Int, n: Int) returns (storeIndex:
        */
 
       inhale |pw| == right + 1
-      inhale forall i: Int :: left <= i && i <= pivotIndex - 1 ==> pw[i] == pwPar[pwRec[i]]
-      inhale forall i: Int :: pivotIndex <= i && i <= right ==> pw[i] == pwPar[i]
+      inhale forall i: Int :: {pw[i]} {pwPar[pwRec[i]]} left <= i && i <= pivotIndex - 1 ==> pw[i] == pwPar[pwRec[i]]
+      inhale forall i: Int :: {pw[i]} {pwPar[i]} pivotIndex <= i && i <= right ==> pw[i] == pwPar[i]
     } else {
       /* Analogous to the previous case, but affecting a[pivotIndex + 1..right] */
       storeIndex, pwRec := select_rec(a, pivotIndex + 1, right, n)
@@ -200,8 +200,8 @@ method select_rec(a: IArray, left: Int, right: Int, n: Int) returns (storeIndex:
       assert dummy(pwRec[storeIndex])
 
       inhale |pw| == right + 1
-      inhale forall i: Int :: left <= i && i <= pivotIndex ==> pw[i] == pwPar[i]
-      inhale forall i: Int :: pivotIndex + 1 <= i && i <= right ==> pw[i] == pwPar[pwRec[i]]
+      inhale forall i: Int :: {pw[i]} {pwPar[i]} left <= i && i <= pivotIndex ==> pw[i] == pwPar[i]
+      inhale forall i: Int :: {pw[i]} {pwPar[pwRec[i]]} pivotIndex + 1 <= i && i <= right ==> pw[i] == pwPar[pwRec[i]]
     }
   }
 }
@@ -209,7 +209,7 @@ method select_rec(a: IArray, left: Int, right: Int, n: Int) returns (storeIndex:
 method client(a: IArray)
   requires 10 < len(a)
   requires forall i: Int :: 0 <= i && i < len(a) ==> acc(loc(a, i).val)
-  requires forall i: Int :: 0 <= i && i <= 10 ==> loc(a, i).val == i
+  requires forall i: Int :: {loc(a, i)} 0 <= i && i <= 10 ==> loc(a, i).val == i
   ensures forall i: Int :: 0 <= i && i < len(a) ==> acc(loc(a, i).val)
 {
   var storeIndex: Int
@@ -246,7 +246,7 @@ domain IArray {
   }
 
   axiom length_nonneg {
-    forall a: IArray :: len(a) >= 0
+    forall a: IArray :: {len(a)} len(a) >= 0
   }
 }
 
