@@ -167,8 +167,8 @@ method demo__main_resources_of_1(diz: Ref, current_thread_id: Int, tcount: Int, 
   requires acc(diz.demo__tmp, wildcard)
   requires |diz.demo__tmp| == gsize
   requires gsize > 1
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
+  requires forall i:Int, j:Int :: {diz.demo__ar[i], diz.demo__ar[j]} i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
+  requires forall i:Int, j:Int :: {diz.demo__tmp[i], diz.demo__tmp[j]} i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
   requires (forall tid: Int :: (0 <= tid) && (tid < gsize) ==> acc(diz.demo__ar[tid].Ref__Integer_value, write))
   requires (forall tid: Int :: (0 <= tid) && (tid < gsize) ==> acc(diz.demo__tmp[tid].Ref__Integer_value, write))
   ensures tcount == gsize
@@ -195,8 +195,8 @@ method demo__main_resources_of_2(diz: Ref, current_thread_id: Int, tcount: Int, 
   requires acc(diz.demo__tmp, wildcard)
   requires |diz.demo__tmp| == gsize
   requires gsize > 1
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
+  requires forall i:Int, j:Int :: {diz.demo__ar[i], diz.demo__ar[j]} i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
+  requires forall i:Int, j:Int :: {diz.demo__tmp[i], diz.demo__tmp[j]} i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
   requires (forall tid: Int :: (0 <= tid) && (tid < gsize) ==> acc(diz.demo__ar[tid].Ref__Integer_value, write))
   requires (forall tid: Int :: (0 <= tid) && (tid < gsize) ==> acc(diz.demo__tmp[tid].Ref__Integer_value, write))
   ensures tcount == gsize
@@ -225,15 +225,15 @@ method demo__main_post_check_1(diz: Ref, current_thread_id: Int, tcount: Int, gs
   requires |diz.demo__ar| == gsize
   requires acc(diz.demo__tmp, wildcard)
   requires |diz.demo__tmp| == gsize
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
+  requires forall i:Int, j:Int :: {diz.demo__ar[i], diz.demo__ar[j]} i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
+  requires forall i:Int, j:Int :: {diz.demo__tmp[i], diz.demo__tmp[j]} i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
   requires (forall _x_tid: Int :: (0 <= _x_tid) && (_x_tid < gsize) ==> acc(diz.demo__ar[_x_tid].Ref__Integer_value, write))
   requires (forall _x_tid: Int :: (0 <= _x_tid) && (_x_tid < gsize) ==> acc(diz.demo__tmp[_x_tid].Ref__Integer_value, write))
   requires gsize > 1
   requires 0 < N
   requires N < gsize
-  requires (forall _x_tid: Int :: (0 <= _x_tid) && (_x_tid < gsize) ==> (diz.demo__ar[_x_tid].Ref__Integer_value == (_x_tid < N ? demo__bin(N, _x_tid) : 1)))
-  requires (forall _x_tid: Int :: (0 <= _x_tid) && (_x_tid < gsize) ==> (diz.demo__tmp[_x_tid].Ref__Integer_value == diz.demo__ar[_x_tid].Ref__Integer_value))
+  requires (forall _x_tid: Int :: {diz.demo__ar[_x_tid]} {demo__bin(N, _x_tid)} (0 <= _x_tid) && (_x_tid < gsize) ==> (diz.demo__ar[_x_tid].Ref__Integer_value == (_x_tid < N ? demo__bin(N, _x_tid) : 1)))
+  requires (forall _x_tid: Int :: {diz.demo__tmp[_x_tid]} {diz.demo__ar[_x_tid]} (0 <= _x_tid) && (_x_tid < gsize) ==> (diz.demo__tmp[_x_tid].Ref__Integer_value == diz.demo__ar[_x_tid].Ref__Integer_value))
   ensures 0 <= tid
   ensures tid < tcount
   ensures tid == lid
@@ -267,14 +267,14 @@ method demo__main_post_check_2(diz: Ref, current_thread_id: Int, tcount: Int, gs
   requires |diz.demo__ar| == gsize
   requires acc(diz.demo__tmp, wildcard)
   requires |diz.demo__tmp| == gsize
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
-  requires forall i:Int, j:Int :: i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
+  requires forall i:Int, j:Int :: {diz.demo__ar[i], diz.demo__ar[j]} i >= 0 && i < |diz.demo__ar| && j >= 0 && j < |diz.demo__ar| && i != j ==> diz.demo__ar[i] != diz.demo__ar[j]
+  requires forall i:Int, j:Int :: {diz.demo__tmp[i], diz.demo__tmp[j]} i >= 0 && i < |diz.demo__tmp| && j >= 0 && j < |diz.demo__tmp| && i != j ==> diz.demo__tmp[i] != diz.demo__tmp[j]
   requires (forall _x_tid: Int :: (0 <= _x_tid) && (_x_tid < gsize) ==> acc(diz.demo__ar[_x_tid].Ref__Integer_value, write))
   requires (forall _x_tid: Int :: (0 <= _x_tid) && (_x_tid < gsize) ==> acc(diz.demo__tmp[_x_tid].Ref__Integer_value, write))
   requires gsize > 1
   requires 0 < N
   requires N < gsize
-  requires (forall _x_tid: Int :: (0 <= _x_tid) && (_x_tid < gsize) ==> (diz.demo__ar[_x_tid].Ref__Integer_value == (_x_tid < N ? demo__bin(N, _x_tid) : 1)))
+  requires (forall _x_tid: Int :: {diz.demo__ar[_x_tid]} {demo__bin(N, _x_tid)} (0 <= _x_tid) && (_x_tid < gsize) ==> (diz.demo__ar[_x_tid].Ref__Integer_value == (_x_tid < N ? demo__bin(N, _x_tid) : 1)))
   ensures 0 <= tid
   ensures tid < tcount
   ensures tid == lid

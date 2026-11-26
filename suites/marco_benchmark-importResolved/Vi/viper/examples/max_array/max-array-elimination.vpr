@@ -25,10 +25,10 @@ method max(a: IArray) returns (x: Int)
     while (x != y)
       invariant access(a) && untouched(a)
       invariant 0 <= x && x <= y && y < len(a)
-      invariant    (forall i: Int ::
+      invariant    (forall i: Int :: {loc(a, i)}
                           ((0 <= i && i < x) || (y < i && i < len(a)))
                       ==> loc(a, i).val < loc(a, x).val)
-                || (forall i: Int ::
+                || (forall i: Int :: {loc(a, i)}
                           ((0 <= i && i < x) || (y < i && i < len(a)))
                       ==> loc(a, i).val <= loc(a, y).val)
     {
@@ -45,7 +45,7 @@ method client() {
   var a: IArray
   inhale len(a) == 3
   inhale access(a)
-  inhale forall i: Int :: 0 <= i && i < len(a) ==> loc(a, i).val == i
+  inhale forall i: Int :: {loc(a, i)} 0 <= i && i < len(a) ==> loc(a, i).val == i
 
   var x: Int
   x := max(a)
@@ -78,6 +78,6 @@ domain IArray {
   }
 
   axiom len_nonneg {
-    forall a: IArray :: len(a) >= 0
+    forall a: IArray :: {len(a)} len(a) >= 0
   }
 }

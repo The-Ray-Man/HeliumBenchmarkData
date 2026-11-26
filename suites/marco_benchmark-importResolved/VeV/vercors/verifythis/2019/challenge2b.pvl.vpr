@@ -8,11 +8,11 @@ domain WellFoundedOrder[T]  {
 domain IntOrder  {
   
   axiom {
-    (forall i: Int ::0 <= i == (bounded(i): Bool))
+    (forall i: Int :: {(bounded(i): Bool)} 0 <= i == (bounded(i): Bool))
   }
   
   axiom {
-    (forall i: Int ::(forall j: Int ::i < j == (decreasing(i, j): Bool)))
+    (forall i: Int ::(forall j: Int :: {(decreasing(i, j): Bool)} i < j == (decreasing(i, j): Bool)))
   }
 }
 
@@ -126,8 +126,8 @@ function opt_get1(opt: option[array]): array
 function distinct(this: Ref, s: Seq[Int]): Bool
   requires this != null
 {
-  (forall i: Int ::0 <= i && i < |s| ==>
-    (forall j: Int ::0 <= j && j < |s| && s[i] == s[j] ==> i == j))
+  (forall i: Int :: {s[i]} 0 <= i && i < |s| ==>
+    (forall j: Int :: {s[j]} 0 <= j && j < |s| && s[i] == s[j] ==> i == j))
 }
 
 function leftNeighbor(this: Ref, s: Seq[Int], x: Int): Int
@@ -137,7 +137,7 @@ function leftNeighbor(this: Ref, s: Seq[Int], x: Int): Int
   ensures result < x
   ensures 0 <= result ==> s[result] < s[x]
   ensures result < 0 ==> result == -1
-  ensures (forall i: Int ::result + 1 <= i && i < x + 1 ==> s[x] <= s[i])
+  ensures (forall i: Int :: {s[i]} result + 1 <= i && i < x + 1 ==> s[x] <= s[i])
 
 
 function rightNeighbor(this: Ref, s: Seq[Int], x: Int): Int
@@ -147,7 +147,7 @@ function rightNeighbor(this: Ref, s: Seq[Int], x: Int): Int
   ensures x < result
   ensures result < |s| ==> s[result] < s[x]
   ensures |s| <= result ==> result == |s|
-  ensures (forall i: Int ::x <= i && i < result ==> s[x] <= s[i])
+  ensures (forall i: Int :: {s[i]} x <= i && i < result ==> s[x] <= s[i])
 
 
 function correctness_upto(this: Ref, s: Seq[Int], parent: option[array], left: option[array],
@@ -184,7 +184,7 @@ function correctness_upto(this: Ref, s: Seq[Int], parent: option[array], left: o
     0 <= j && j < i && aloc(opt_get1(parent), j).int != -1 ==>
     aloc(opt_get1(left), aloc(opt_get1(parent), j).int).int == j ||
     aloc(opt_get1(right), aloc(opt_get1(parent), j).int).int == j) &&
-  (forall j: Int ::0 <= j && j < i && aloc(opt_get1(parent), j).int == -1 ==>
+  (forall j: Int :: {aloc(opt_get1(parent), j)} 0 <= j && j < i && aloc(opt_get1(parent), j).int == -1 ==>
     root == j) &&
   (forall j: Int ::
     { aloc(opt_get1(parent), j) }

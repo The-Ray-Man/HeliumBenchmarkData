@@ -22,7 +22,7 @@ domain TYPE {
   function type_of(val: Ref): TYPE
   
   axiom object_top {
-    (forall t: TYPE :: instanceof(class_Object(), t))
+    (forall t: TYPE :: {instanceof(class_Object(), t)} instanceof(class_Object(), t))
   }
 }
 
@@ -41,19 +41,19 @@ domain Process {
   function p_dual(n: Int, m: Int): Process
   
   axiom empty_1L {
-    (forall p: Process :: p_merge(p_empty(), p) == p)
+    (forall p: Process :: {p_merge(p_empty(), p)} p_merge(p_empty(), p) == p)
   }
   
   axiom empty_2L {
-    (forall p: Process :: p_seq(p_empty(), p) == p)
+    (forall p: Process :: {p_seq(p_empty(), p)} p_seq(p_empty(), p) == p)
   }
   
   axiom empty_2R {
-    (forall p: Process :: p_seq(p, p_empty()) == p)
+    (forall p: Process :: {p_seq(p, p_empty())} p_seq(p, p_empty()) == p)
   }
   
   axiom seq_assoc {
-    (forall p1: Process :: (forall p2: Process :: (forall p3: Process :: p_seq(p_seq(p1, p2), p3) == p_seq(p1, p_seq(p2, p3)))))
+    (forall p1: Process :: (forall p2: Process :: {p_seq(p1, p2)} (forall p3: Process :: {p_seq(p_seq(p1, p2), p3)} {p_seq(p1, p_seq(p2, p3))} p_seq(p_seq(p1, p2), p3) == p_seq(p1, p_seq(p2, p3)))))
   }
   
   axiom single_def {
@@ -65,11 +65,11 @@ domain Process {
   }
   
   axiom lemma_post {
-    (forall n: Int :: p_single(n) == (n > 0 ? p_seq(p_single(n - 1), p_incr()) : p_empty()))
+    (forall n: Int :: {p_single(n)} p_single(n) == (n > 0 ? p_seq(p_single(n - 1), p_incr()) : p_empty()))
   }
   
   axiom single_axiom_post {
-    (forall m: Int, n: Int :: p_seq(p_single(m), p_single(n)) == p_single(m + n))
+    (forall m: Int, n: Int :: {p_seq(p_single(m), p_single(n))} p_seq(p_single(m), p_single(n)) == p_single(m + n))
   }
 }
 

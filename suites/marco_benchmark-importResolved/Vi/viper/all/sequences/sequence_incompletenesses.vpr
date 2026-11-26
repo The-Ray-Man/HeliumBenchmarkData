@@ -8,12 +8,12 @@ domain Array {
   function slotToIndex(_r: Ref) : Int
 
   axiom injectivity {
-    forall _a: Array, i:Int ::
+    forall _a: Array, i:Int :: {len(_a), slot(_a, i)} {len(_a), slotToArray(slot(_a, i))} {len(_a), slotToIndex(slot(_a, i))} {slotToArray(slot(_a, i))} {slotToIndex(slot(_a, i))}
       0 <= i && i < len(_a) ==> slotToArray(slot(_a,i)) == _a && slotToIndex(slot(_a,i)) == i
   }
 
   axiom lenPositive {
-    forall _a: Array :: len(_a) >= 0
+    forall _a: Array :: {len(_a)} len(_a) >= 0
   }
 }
 field val : Seq[Seq[Int]]  // array slot values
@@ -46,7 +46,7 @@ method colourings0(a: Array)
   //assert Seq(0,1)[2..] == Seq() // sequence incompleteness
   //:: UnexpectedOutput(assert.failed:assertion.false, /silicon/issue/380/)
   // // UnexpectedOutput(assert.failed:assertion.false, /silver/issue/80/) // fixed with diff 5 in Carbon
-  assert forall j:Int :: 0 <= j && j < |slot(a,1).val| ==>
+  assert forall j:Int :: {valid(slot(a, 1).val[j], 1, true)} 0 <= j && j < |slot(a,1).val| ==>
         slot(a,1).val[j] == Seq(0,1) && valid(slot(a,1).val[j],1,true)
 }
 
@@ -64,17 +64,17 @@ method colourings1(a: Array)
   slot(a,1).val := Seq(Seq(0,1)) // no red, 1 black
   assert valid(Seq(),0,false) // needed for unrolling valid
   assert Seq(0,1)[2..] == Seq() // sequence incompleteness
-  assert forall j:Int :: 0 <= j && j < |slot(a,1).val| ==>
+  assert forall j:Int :: {valid(slot(a, 1).val[j], 1, true)} 0 <= j && j < |slot(a,1).val| ==>
         slot(a,1).val[j] == Seq(0,1) && valid(slot(a,1).val[j],1,true)
 
   slot(a,2).val := Seq(Seq(0,2)) // no red, 2 black
   assert Seq(0,2)[2..] == Seq()
-  assert forall j:Int :: 0 <= j && j < |slot(a,2).val| ==>
+  assert forall j:Int :: {valid(slot(a, 2).val[j], 2, true)} 0 <= j && j < |slot(a,2).val| ==>
       valid(slot(a,2).val[j],2,true)
 
   slot(a,3).val := Seq(Seq(0,3),Seq(3)) // no red, 3 black / 3 red
   assert Seq(0,3)[2..] == Seq()
-  assert forall j:Int :: 0 <= j && j < |slot(a,3).val| ==>
+  assert forall j:Int :: {valid(slot(a, 3).val[j], 3, true)} 0 <= j && j < |slot(a,3).val| ==>
       valid(slot(a,3).val[j],3,true)
 
   var n : Int := 4
@@ -82,7 +82,7 @@ method colourings1(a: Array)
   invariant 4 <= n && n <= 51
   invariant len(a) == 51
   invariant forall i: Int :: 0 <= i && i < len(a) ==> acc(slot(a,i).val)
-  invariant forall m: Int, j:Int :: 0 <= m && m < n && 0 <= j && j < |slot(a,m).val| ==>
+  invariant forall m: Int, j:Int :: {|slot(a, m).val|, slot(a, m).val[j]} {|slot(a, m).val|, valid(slot(a, m).val[j], m, true)} {valid(slot(a, m).val[j], m, true)} 0 <= m && m < n && 0 <= j && j < |slot(a,m).val| ==>
         valid(slot(a,m).val[j],m,true)
   {
     slot(a,n).val := Seq() // none yet
@@ -135,17 +135,17 @@ method colourings2(a: Array)
   slot(a,1).val := Seq(Seq(0,1)) // no red, 1 black
   assert valid(Seq(),0,false) // needed for unrolling valid
   assert Seq(0,1)[2..] == Seq() // sequence incompleteness
-  assert forall j:Int :: 0 <= j && j < |slot(a,1).val| ==>
+  assert forall j:Int :: {valid(slot(a, 1).val[j], 1, true)} 0 <= j && j < |slot(a,1).val| ==>
         slot(a,1).val[j] == Seq(0,1) && valid(slot(a,1).val[j],1,true)
 
   slot(a,2).val := Seq(Seq(0,2)) // no red, 2 black
   assert Seq(0,2)[2..] == Seq()
-  assert forall j:Int :: 0 <= j && j < |slot(a,2).val| ==>
+  assert forall j:Int :: {valid(slot(a, 2).val[j], 2, true)} 0 <= j && j < |slot(a,2).val| ==>
       valid(slot(a,2).val[j],2,true)
 
   slot(a,3).val := Seq(Seq(0,3),Seq(3)) // no red, 3 black / 3 red
   assert Seq(0,3)[2..] == Seq()
-  assert forall j:Int :: 0 <= j && j < |slot(a,3).val| ==>
+  assert forall j:Int :: {valid(slot(a, 3).val[j], 3, true)} 0 <= j && j < |slot(a,3).val| ==>
       valid(slot(a,3).val[j],3,true)
 
   var n : Int := 4
@@ -153,7 +153,7 @@ method colourings2(a: Array)
   invariant 4 <= n && n <= 51
   invariant len(a) == 51
   invariant forall i: Int :: 0 <= i && i < len(a) ==> acc(slot(a,i).val)
-  invariant forall m: Int, j:Int :: 0 <= m && m < n && 0 <= j && j < |slot(a,m).val| ==>
+  invariant forall m: Int, j:Int :: {|slot(a, m).val|, slot(a, m).val[j]} {|slot(a, m).val|, valid(slot(a, m).val[j], m, true)} {valid(slot(a, m).val[j], m, true)} 0 <= m && m < n && 0 <= j && j < |slot(a,m).val| ==>
         valid(slot(a,m).val[j],m,true)
   {
     slot(a,n).val := Seq() // none yet
@@ -204,17 +204,17 @@ method colourings(a: Array)
   slot(a,1).val := Seq(Seq(0,1)) // no red, 1 black
   assert valid(Seq(),0,false) // needed for unrolling valid
   assert Seq(0,1)[2..] == Seq() // sequence incompleteness
-  assert forall j:Int :: 0 <= j && j < |slot(a,1).val| ==>
+  assert forall j:Int :: {valid(slot(a, 1).val[j], 1, true)} 0 <= j && j < |slot(a,1).val| ==>
         slot(a,1).val[j] == Seq(0,1) && valid(slot(a,1).val[j],1,true)
 
   slot(a,2).val := Seq(Seq(0,2)) // no red, 2 black
   assert Seq(0,2)[2..] == Seq()
-  assert forall j:Int :: 0 <= j && j < |slot(a,2).val| ==>
+  assert forall j:Int :: {valid(slot(a, 2).val[j], 2, true)} 0 <= j && j < |slot(a,2).val| ==>
       valid(slot(a,2).val[j],2,true)
 
   slot(a,3).val := Seq(Seq(0,3),Seq(3)) // no red, 3 black / 3 red
   assert Seq(0,3)[2..] == Seq()
-  assert forall j:Int :: 0 <= j && j < |slot(a,3).val| ==>
+  assert forall j:Int :: {valid(slot(a, 3).val[j], 3, true)} 0 <= j && j < |slot(a,3).val| ==>
       valid(slot(a,3).val[j],3,true)
 
   var n : Int := 4
@@ -222,7 +222,7 @@ method colourings(a: Array)
   invariant 4 <= n && n <= 51
   invariant len(a) == 51
   invariant forall i: Int :: 0 <= i && i < len(a) ==> acc(slot(a,i).val)
-  invariant forall m: Int, j:Int :: 0 <= m && m < n && 0 <= j && j < |slot(a,m).val| ==>
+  invariant forall m: Int, j:Int :: {|slot(a, m).val|, slot(a, m).val[j]} {|slot(a, m).val|, valid(slot(a, m).val[j], m, true)} {valid(slot(a, m).val[j], m, true)} 0 <= m && m < n && 0 <= j && j < |slot(a,m).val| ==>
         valid(slot(a,m).val[j],m,true)
   {
     slot(a,n).val := Seq() // none yet
@@ -265,25 +265,25 @@ method colourings(a: Array)
 method test_extend(s:Seq[Int])
 {
   var ss : Seq[Int] := s ++ Seq(42)
-  assert forall i:Int :: i in s ==> i in ss[..|ss|-1]
+  assert forall i:Int :: {(i in s)} i in s ==> i in ss[..|ss|-1]
 }
 
 method test_extend_left(s:Seq[Int])
 {
   var ss : Seq[Int] := Seq(42) ++ s
    //:: UnexpectedOutput(assert.failed:assertion.false, /silicon/issue/380/)
-   assert forall i:Int :: i in s ==> i in ss[1..]
+   assert forall i:Int :: {(i in s)} {(i in ss[1..])} i in s ==> i in ss[1..]
 }
 
 method test_append_left(s:Seq[Int], t:Seq[Int])
 {
   var ss : Seq[Int] := s ++ t
-  assert forall i:Int :: i in s ==> i in ss[..|s|]
+  assert forall i:Int :: {(i in s)} {(i in ss[..|s|])} i in s ==> i in ss[..|s|]
 }
 
 method test_append_right(s:Seq[Int], t:Seq[Int])
 {
   var ss : Seq[Int] := s ++ t
    //:: UnexpectedOutput(assert.failed:assertion.false, /silicon/issue/380/)
-  assert forall i:Int :: i in t ==> i in ss[|s|..]
+  assert forall i:Int :: {(i in t)} {(i in ss[|s|..])} i in t ==> i in ss[|s|..]
 }

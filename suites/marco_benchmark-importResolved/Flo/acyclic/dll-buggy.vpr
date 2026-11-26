@@ -14,7 +14,7 @@ domain IMap[Key,V] {
   function MapEqual(m1: IMap[Key,V], m2: IMap[Key,V]) : Bool
 
   axiom observationally_equal {
-    forall m1: IMap[Key,V], m2: IMap[Key,V] :: {MapEqual(m1,m2)} (forall k:Key :: select(m1,k) == select(m2,k)) ==> MapEqual(m1,m2)
+    forall m1: IMap[Key,V], m2: IMap[Key,V] :: {MapEqual(m1,m2)} (forall k:Key :: {(select(m1, k): V)} {(select(m2, k): V)} select(m1,k) == select(m2,k)) ==> MapEqual(m1,m2)
   }
 
   axiom extensionality {
@@ -573,7 +573,7 @@ method alloc(i: FlowDom, X: Set[Ref]) returns (x: Ref, X1: Set[Ref])
   ensures forall z: Ref :: {z in X1} z in X1 ==> node(z)
   ensures x.next == null
   ensures fdEq(Iinf(x.intf, x), i)
-    && (forall y: Ref :: Iout(x.intf, y) == fdZero())
+    && (forall y: Ref :: {(select(out(x.intf), y): FlowDom)} Iout(x.intf, y) == fdZero())
   ensures intLeq(intCompSet(Set[Ref]()), intCompSet(Set(x)))
 {
   x := new(*)

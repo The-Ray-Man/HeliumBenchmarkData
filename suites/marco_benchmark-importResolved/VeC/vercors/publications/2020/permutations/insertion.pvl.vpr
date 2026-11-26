@@ -8,11 +8,11 @@ domain WellFoundedOrder[T]  {
 domain IntOrder  {
   
   axiom {
-    (forall i: Int ::0 <= i == (bounded(i): Bool))
+    (forall i: Int :: {(bounded(i): Bool)} 0 <= i == (bounded(i): Bool))
   }
   
   axiom {
-    (forall i: Int ::(forall j: Int ::i < j == (decreasing(i, j): Bool)))
+    (forall i: Int ::(forall j: Int :: {(decreasing(i, j): Bool)} i < j == (decreasing(i, j): Bool)))
   }
 }
 
@@ -82,14 +82,14 @@ field int: Int
 
 function counter(ys: Seq[Int], element: Int): Int
   ensures 0 <= result
-  ensures (forall j: Int ::0 <= j && j < |ys| ==> element != ys[j]) ==>
+  ensures (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element != ys[j]) ==>
     result == 0
   ensures result == 0 ==>
-    (forall j: Int ::0 <= j && j < |ys| ==> element != ys[j])
-  ensures (forall j: Int ::0 <= j && j < |ys| ==> element == ys[j]) ==>
+    (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element != ys[j])
+  ensures (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element == ys[j]) ==>
     result == |ys|
   ensures result == |ys| ==>
-    (forall j: Int ::0 <= j && j < |ys| ==> element == ys[j])
+    (forall j: Int :: {ys[j]} 0 <= j && j < |ys| ==> element == ys[j])
   ensures result <= |ys|
   ensures (element in ys) ==> 0 < result
   ensures 0 < result ==> (element in ys)
@@ -111,25 +111,25 @@ function swap(xs: Seq[Int], i: Int, j: Int, k: Int): Seq[Int]
   requires k < |xs| + 1
   ensures |result| == |xs| - k
   ensures j < k ==>
-    (forall l: Int ::0 <= l && l < |result| ==> result[l] == xs[l + k])
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| ==> result[l] == xs[l + k])
   ensures j <= k ==>
-    (forall l: Int ::0 <= l && l < |result| && l + k != j ==>
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| && l + k != j ==>
       result[l] == xs[l + k])
   ensures j <= k && (0 <= j - k && j - k < |result|) ==>
     result[j - k] == xs[i]
   ensures i < k ==>
-    (forall l: Int ::0 <= l && l < |result| && l + k != j ==>
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| && l + k != j ==>
       result[l] == xs[l + k])
   ensures i < k && (0 <= j - k && j - k < |result|) ==>
     result[j - k] == xs[i]
   ensures i <= k ==>
-    (forall l: Int ::0 <= l && l < |result| && (l + k != i && l + k != j) ==>
+    (forall l: Int :: {result[l]} 0 <= l && l < |result| && (l + k != i && l + k != j) ==>
       result[l] == xs[l + k])
   ensures i <= k && (0 <= i - k && i - k < |result|) ==>
     result[i - k] == xs[j]
   ensures i <= k && (0 <= j - k && j - k < |result|) ==>
     result[j - k] == xs[i]
-  ensures (forall l: Int ::0 <= l && l < |result| &&
+  ensures (forall l: Int :: {result[l]} 0 <= l && l < |result| &&
       (l + k != i && l + k != j) ==>
       result[l] == xs[l + k])
   ensures 0 <= i - k && i - k < |result| ==> result[i - k] == xs[j]
@@ -147,7 +147,7 @@ function swap(xs: Seq[Int], i: Int, j: Int, k: Int): Seq[Int]
 function isApermutation(xs: Seq[Int], ys: Seq[Int]): Bool
 {
   |xs| == |ys| &&
-  (forall l: Int ::0 <= l && l < |xs| ==>
+  (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
     counter(xs, xs[l]) == counter(ys, xs[l]))
 }
 
@@ -398,7 +398,7 @@ method check_sat_lemma_count_app_all(this: Ref)
 method lemma_count_app_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int])
   returns (res: void)
   requires this != null
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs ++ ys, xs[l])} {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs ++ ys, xs[l]) == counter(xs, xs[l]) + counter(ys, xs[l]))
 {
   var exc: Ref
@@ -417,7 +417,7 @@ method lemma_count_app_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int])
     invariant exc == excBeforeLoop
     invariant 0 <= k
     invariant k < |xs| + 1
-    invariant (forall l: Int ::0 <= l && l < k ==>
+    invariant (forall l: Int :: {counter(xs ++ ys, xs[l])} {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < k ==>
         counter(xs ++ ys, xs[l]) == counter(xs, xs[l]) + counter(ys, xs[l])) 
   {
     res1 := lemma_count_app(this, tid, xs, ys, xs[k])
@@ -544,12 +544,12 @@ method lemma_swap_permutation(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int],
   var res5: void
   var res6: void
   exc := null
-  assert (forall l: Int ::0 <= l && l < |ys| && (l != i && l != j) ==>
+  assert (forall l: Int :: {swap(xs, i, j, 0)[l]} {xs[l]} 0 <= l && l < |ys| && (l != i && l != j) ==>
       swap(xs, i, j, 0)[l] == xs[l])
-  assert (forall l: Int ::(0 <= i && i < |ys| ? i : 0) <= l &&
+  assert (forall l: Int :: {swap(xs, i, j, 0)[l]} (0 <= i && i < |ys| ? i : 0) <= l &&
       l < (0 <= i && i < |ys| ? i + 1 : 0) ==>
       swap(xs, i, j, 0)[l] == xs[j]) &&
-    (forall l: Int ::(0 <= j && j < |ys| ? j : 0) <= l &&
+    (forall l: Int :: {ys[l]} (0 <= j && j < |ys| ? j : 0) <= l &&
       l < (0 <= j && j < |ys| ? j + 1 : 0) ==>
       ys[l] == xs[i])
   if (i == j) {
@@ -613,7 +613,7 @@ method lemma_swap_permutation_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int
   requires j < |xs|
   requires i <= j
   requires ys == swap(xs, i, j, 0)
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
 {
   var exc: Ref
@@ -632,7 +632,7 @@ method lemma_swap_permutation_all(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int
     invariant exc == excBeforeLoop
     invariant 0 <= k
     invariant k < |xs| + 1
-    invariant (forall l: Int ::0 <= l && l < k ==>
+    invariant (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < k ==>
         counter(xs, xs[l]) == counter(ys, xs[l])) 
   {
     res1 := lemma_swap_permutation(this, tid, xs, ys, i, j, xs[k])
@@ -650,9 +650,9 @@ method check_sat_lemma_swap_permutation_trans(ys: Seq[Int], xs: Seq[Int], ts: Se
   requires this != null
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(ys, ys[l])} {counter(ts, ys[l])} 0 <= l && l < |xs| ==>
       counter(ys, ys[l]) == counter(ts, ys[l]))
 {
   assert false
@@ -664,11 +664,11 @@ method lemma_swap_permutation_trans(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[I
   requires this != null
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(ys, ys[l])} {counter(ts, ys[l])} 0 <= l && l < |xs| ==>
       counter(ys, ys[l]) == counter(ts, ys[l]))
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs, xs[l])} {counter(ts, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ts, xs[l]))
 {
   var exc: Ref
@@ -690,7 +690,7 @@ method check_sat_lemma_permutation_apply(ys: Seq[Int], this: Ref, j: Int, ts: Se
   requires i <= j
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
   requires ts == swap(ys, i, j, 0)
 {
@@ -708,10 +708,10 @@ method lemma_permutation_apply(this: Ref, tid: Int, xs: Seq[Int], ys: Seq[Int],
   requires i <= j
   requires |xs| == |ys|
   requires |ys| == |ts|
-  requires (forall l: Int ::0 <= l && l < |xs| ==>
+  requires (forall l: Int :: {counter(xs, xs[l])} {counter(ys, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ys, xs[l]))
   requires ts == swap(ys, i, j, 0)
-  ensures (forall l: Int ::0 <= l && l < |xs| ==>
+  ensures (forall l: Int :: {counter(xs, xs[l])} {counter(ts, xs[l])} 0 <= l && l < |xs| ==>
       counter(xs, xs[l]) == counter(ts, xs[l]))
   ensures swap(ys, i, j, 0) == ys[i := ys[j]][j := ys[i]]
   ensures ys[i := ys[j]][j := ys[i]] == swap(ys, i, j, 0)

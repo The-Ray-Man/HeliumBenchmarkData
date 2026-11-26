@@ -11,9 +11,9 @@ define access(a) forall i: Int :: 0 <= i && i < length(a) ==> acc(loc(a,i).val)
 
 method DutchFlag(a: Array)
   requires access(a)
-  requires forall i : Int :: 0 <= i && i < length(a) ==> loc(a,i).val == RED || loc(a,i).val == WHITE || loc(a,i).val == BLUE
+  requires forall i : Int :: {loc(a, i)} 0 <= i && i < length(a) ==> loc(a,i).val == RED || loc(a,i).val == WHITE || loc(a,i).val == BLUE
   ensures access(a)
-  ensures forall i:Int, j: Int :: 0 <= i && i < j && j < length(a) ==> ordered(a,i,j)
+  ensures forall i:Int, j: Int :: {loc(a, i), loc(a, j)} 0 <= i && i < j && j < length(a) ==> ordered(a,i,j)
 {
   var unsorted : Int := 0
   var white : Int := 0
@@ -22,10 +22,10 @@ method DutchFlag(a: Array)
   while (unsorted < blue)
   invariant access(a)
   invariant 0 <= white && white <= unsorted && unsorted <= blue && blue <= length(a)
-  invariant forall i : Int :: 0 <= i && i < length(a) ==> loc(a,i).val == RED || loc(a,i).val == WHITE || loc(a,i).val == BLUE
-  invariant forall i : Int :: 0<= i && i < white ==> loc(a,i).val == RED
-  invariant forall i : Int :: white<= i && i < unsorted ==> loc(a,i).val == WHITE
-  invariant forall i : Int :: blue<= i && i < length(a) ==> loc(a,i).val == BLUE
+  invariant forall i : Int :: {loc(a, i)} 0 <= i && i < length(a) ==> loc(a,i).val == RED || loc(a,i).val == WHITE || loc(a,i).val == BLUE
+  invariant forall i : Int :: {loc(a, i)} 0<= i && i < white ==> loc(a,i).val == RED
+  invariant forall i : Int :: {loc(a, i)} white<= i && i < unsorted ==> loc(a,i).val == WHITE
+  invariant forall i : Int :: {loc(a, i)} blue<= i && i < length(a) ==> loc(a,i).val == BLUE
   {
     var tmp : Int := loc(a,unsorted).val
     if(tmp == WHITE) {
@@ -56,6 +56,6 @@ domain Array {
   }
 
   axiom length_nonneg {
-    forall a: Array :: length(a) >= 0
+    forall a: Array :: {length(a)} length(a) >= 0
   }
 }

@@ -314,7 +314,7 @@ function method_TreeMerger_toBags__Option$Array$Cell$Node$$$__Integer(globals: R
   requires (forall j: Int :: { (loc(getVCTOption1(trees), j): Ref) } 0 <= j && j < (alen(getVCTOption1(trees)): Int) ==> (loc(getVCTOption1(trees), j): Ref).Ref__item != null)
   requires (forall j: Int :: 0 <= j && j < (alen(getVCTOption1(trees)): Int) ==> acc(method_Tree_tree_perm__Node(globals, (loc(getVCTOption1(trees), j): Ref).Ref__item), write))
   ensures idx <= (alen(getVCTOption1(trees)): Int) ==> |result| == (alen(getVCTOption1(trees)): Int) - idx
-  ensures (forall j: Int :: idx <= j && j < (alen(getVCTOption1(trees)): Int) ==> result[j - idx] == method_Util_toBag__Sequence$Node$(method_Tree_toSeq__Node(globals, (loc(getVCTOption1(trees), j): Ref).Ref__item)))
+  ensures (forall j: Int :: {method_Util_toBag__Sequence$Node$(method_Tree_toSeq__Node(globals, (loc(getVCTOption1(trees), j): Ref).Ref__item))} idx <= j && j < (alen(getVCTOption1(trees)): Int) ==> result[j - idx] == method_Util_toBag__Sequence$Node$(method_Tree_toSeq__Node(globals, (loc(getVCTOption1(trees), j): Ref).Ref__item)))
 {
   ((alen(getVCTOption1(trees)): Int) <= idx ? Seq[Multiset[Ref]]() : Seq(method_Util_toBag__Sequence$Node$(method_Tree_toSeq__Node(globals, (loc(getVCTOption1(trees), idx): Ref).Ref__item))) ++ method_TreeMerger_toBags__Option$Array$Cell$Node$$$__Integer(globals, trees, idx + 1))
 }
@@ -698,7 +698,7 @@ function method_Util_smallerSeq__Sequence$Integer$__Sequence$Integer$(smaller: S
 
 function method_Util_toBag__Sequence$Node$(s: Seq[Ref]): Multiset[Ref]
   ensures |result| == |s|
-  ensures (forall i: Int :: 0 <= i && i < |s| ==> 0 < ((s[i] in result)))
+  ensures (forall i: Int :: {(s[i] in result)} 0 <= i && i < |s| ==> 0 < ((s[i] in result)))
 {
   method_Util_toBag__Sequence$Node$__Integer(s, |s|)
 }
@@ -706,7 +706,7 @@ function method_Util_toBag__Sequence$Node$(s: Seq[Ref]): Multiset[Ref]
 function method_Util_toBag__Sequence$Node$__Integer(s: Seq[Ref], maxIdx: Int): Multiset[Ref]
   requires 0 <= maxIdx && maxIdx <= |s|
   ensures |result| == maxIdx
-  ensures (forall i: Int :: 0 <= i && i < maxIdx ==> 0 < ((s[i] in result)))
+  ensures (forall i: Int :: {(s[i] in result)} 0 <= i && i < maxIdx ==> 0 < ((s[i] in result)))
 {
   method_Util_toBagFrom__Sequence$Node$__Integer__Integer(s, 0, maxIdx)
 }
@@ -715,7 +715,7 @@ function method_Util_toBagFrom__Sequence$Node$__Integer__Integer(s: Seq[Ref], id
   requires 0 <= idx
   requires 0 <= maxIdx && maxIdx <= |s|
   ensures idx <= maxIdx ==> |result| == maxIdx - idx
-  ensures (forall i: Int :: idx <= i && i < maxIdx ==> 0 < ((s[i] in result)))
+  ensures (forall i: Int :: {(s[i] in result)} idx <= i && i < maxIdx ==> 0 < ((s[i] in result)))
 {
   (maxIdx <= idx ? Multiset[Ref]() : (Multiset(s[idx]) union method_Util_toBagFrom__Sequence$Node$__Integer__Integer(s, idx + 1, maxIdx)))
 }

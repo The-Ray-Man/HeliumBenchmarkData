@@ -14,7 +14,7 @@ domain IMap[Key,V] {
   function MapEqual(m1: IMap[Key,V], m2: IMap[Key,V]) : Bool
 
   axiom observationally_equal {
-    forall m1: IMap[Key,V], m2: IMap[Key,V] :: {MapEqual(m1,m2)} (forall k:Key :: select(m1,k) == select(m2,k)) ==> MapEqual(m1,m2)
+    forall m1: IMap[Key,V], m2: IMap[Key,V] :: {MapEqual(m1,m2)} (forall k:Key :: {(select(m1, k): V)} {(select(m2, k): V)} select(m1,k) == select(m2,k)) ==> MapEqual(m1,m2)
   }
 
   axiom extensionality {
@@ -114,11 +114,11 @@ domain K {
   function top(): K
 
   axiom bottomIsSmallest {
-    forall a: K :: !lt(a, bottom())
+    forall a: K :: {lt(a, bottom())} !lt(a, bottom())
   }
 
   axiom topIsLargest {
-    forall a: K :: !lt(top(), a)
+    forall a: K :: {lt(top(), a)} !lt(top(), a)
   }
 
   axiom nontrivialDomain {
@@ -126,20 +126,20 @@ domain K {
   }
 
   axiom ltIrreflexive {
-    forall a: K :: !lt(a, a)
+    forall a: K :: {lt(a, a)} !lt(a, a)
   }
 
   axiom ltTotal {
-    forall a: K, b: K :: !lt(a, b) || !lt(b, a)
+    forall a: K, b: K :: {lt(a, b)} {lt(b, a)} !lt(a, b) || !lt(b, a)
   }
 
   axiom ltAntisymmetric {
-    forall a: K, b: K :: 
+    forall a: K, b: K :: {lt(a, b)} {lt(b, a)} 
       lt(a, b) || lt(b, a) || a == b
   }
 
   axiom ltTransitive {
-    forall a: K, b: K, c: K :: 
+    forall a: K, b: K, c: K :: {lt(a, b), lt(b, c)} {lt(a, b), lt(a, c)} {lt(b, c), lt(a, c)} 
       lt(a, b) && lt(b, c) ==> lt(a, c)
   }
 
@@ -189,7 +189,7 @@ method write_K(a: Array, i: Int, v: K)
 
 function set_of_map_K(m: IMap[Int,K], i: Int, j: Int): Set[K] // removed postcondition (which called function recursively)
   requires i <= j
-  ensures forall j1: Int :: i <= j1 && j1 < j ==> select(m, j1) in result
+  ensures forall j1: Int :: {((select(m, j1): K) in result)} i <= j1 && j1 < j ==> select(m, j1) in result
 {
   i < j ? Set(select(m, i)) union set_of_map_K(m, i + 1, j) : Set()
 }
@@ -1231,7 +1231,7 @@ function edge_fn(x: Ref, z: Ref) : IMap[FlowDom, FlowDom]
 
 function outset(x: Ref): Set[K]
   requires nodeSpatial(x)
-  ensures forall k: K :: k in result == (x.type == root() || x.type == bucket() && x.next != null)
+  ensures forall k: K :: {(k in result)} k in result == (x.type == root() || x.type == bucket() && x.next != null)
   
 function contents(x: Ref): Set[K]
   requires nodeSpatial(x) && (x.type == bucket() ==> 0 <= x.size && x.size <= length(x.keys))
@@ -1260,7 +1260,7 @@ define hashtblNode(x, I)
   
 method keyset_implies_bucket(x: Ref, key: K)
   requires hashtblNode(x, x.intf)
-  requires forall y: Ref :: ks_of_out(x, y, key) == 0
+  requires forall y: Ref :: {(select(ks((select(out(x.intf), y): FlowDom)), key): Int)} ks_of_out(x, y, key) == 0
   requires ks_of_inf(x, key) == 1 
   ensures hashtblNode(x, x.intf) && unchanged(x)
   ensures outset(x) == Set[K]()
@@ -1275,7 +1275,7 @@ method member(n: Ref, X: Set[Ref], key: K)
   returns (succ: Bool, res: Bool)
   requires X == Set(n)
   requires hashtblNode(n, n.intf)
-  requires ks_of_inf(n, key) == 1 && (forall y: Ref :: ks_of_out(n, y, key) == 0)
+  requires ks_of_inf(n, key) == 1 && (forall y: Ref :: {(select(ks((select(out(n.intf), y): FlowDom)), key): Int)} ks_of_out(n, y, key) == 0)
   ensures hashtblNode(n, n.intf)
   ensures intLeq(old(intCompSet(X)), intCompSet(X))
   // decisiveOpSpec(n, n.intf, res, k):
@@ -1316,7 +1316,7 @@ method insert(n: Ref, X: Set[Ref], key: K)
   returns (succ: Bool, res: Bool, X1: Set[Ref])
   requires X == Set(n)
   requires hashtblNode(n, n.intf)
-  requires ks_of_inf(n, key) == 1 && (forall y: Ref :: ks_of_out(n, y, key) == 0)
+  requires ks_of_inf(n, key) == 1 && (forall y: Ref :: {(select(ks((select(out(n.intf), y): FlowDom)), key): Int)} ks_of_out(n, y, key) == 0)
   ensures n in X1
   ensures forall z1: Ref :: {z1 in X1} z1 in X1 ==> hashtblNode(z1, z1.intf) 
   ensures intLeq(old(intCompSet(X)), intCompSet(X1))
@@ -1388,7 +1388,7 @@ method delete(n: Ref, key: K, X: Set[Ref])
   returns (succ: Bool, res: Bool)
   requires X == Set(n)
   requires hashtblNode(n, n.intf)
-  requires ks_of_inf(n, key) == 1 && (forall y: Ref :: ks_of_out(n, y, key) == 0)
+  requires ks_of_inf(n, key) == 1 && (forall y: Ref :: {(select(ks((select(out(n.intf), y): FlowDom)), key): Int)} ks_of_out(n, y, key) == 0)
   ensures hashtblNode(n, n.intf)
   ensures intLeq(old(intCompSet(X)), intCompSet(X))
   // decisiveOpSpec(n, Ix1, res, k):
