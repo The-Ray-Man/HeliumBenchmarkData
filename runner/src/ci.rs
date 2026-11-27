@@ -1,5 +1,5 @@
 //! CI mode: the run is recorded in `bench_runs`, which makes its rows
-//! CI-owned (see db/migrations/002_ci_runs.sql).
+//! CI-owned (see `db/schema.sql`, "CI bookkeeping").
 //!
 //! The row is inserted as `RUNNING` before anything is measured and ends as
 //! - `COMPLETE` when every benchmark was gone through, whatever the

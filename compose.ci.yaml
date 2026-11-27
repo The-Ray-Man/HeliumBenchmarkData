@@ -19,7 +19,7 @@ services:
         condition: service_healthy
     environment:
       RUNNER_URL: ${RUNNER_URL:-https://github.com/viperproject/helium}
-      RUNNER_NAME: bench
+      RUNNER_NAME: ${RUNNER_NAME:-bench}
       RUNNER_LABELS: bench
       # Only needed for the first start, which registers the runner.
       RUNNER_TOKEN: ${RUNNER_TOKEN:-}
@@ -32,20 +32,15 @@ services:
       - runner-work:/home/runner/_work
       - cargo-registry:/home/runner/.cargo/registry
       - cargo-git:/home/runner/.cargo/git
-      - /local/home/rawick/Documents/helium:/opt/bench/helium
-      - /local/home/rawick/Documents/HeliumBenchmark/runner:/opt/bench/runner
-      - /local/home/rawick/Documents/silicon:/opt/bench/silicon:ro
-      - /local/home/rawick/Documents/HeliumBenchmark/suites:/opt/bench/suites
+      # Checkouts on the host, by default next to this repository's.
+      - ${HELIUM_DIR:-../helium}:/opt/bench/helium
+      - ${SILICON_DIR:-../silicon}:/opt/bench/silicon:ro
+      - ./runner:/opt/bench/runner
+      - ./suites:/opt/bench/suites
     cpuset: "4-20"
-    networks:
-      - net
 
 volumes:
   runner-home:
   runner-work:
   cargo-registry:
   cargo-git:
-
-networks:
-  net:
-    external: true

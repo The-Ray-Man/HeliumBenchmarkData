@@ -80,8 +80,8 @@ CREATE TABLE viper_metrics (
     old_exps                INTEGER,
     contract_clauses        INTEGER,
 
-    -- added by db/migrations/001_viper_statement_kinds.sql (kept last so a
-    -- fresh and a migrated database have the same column order)
+    -- added later (kept last so a fresh and a migrated database have the
+    -- same column order)
     refutes                 INTEGER,               -- `asserts` counts only `assert`
     var_decls               INTEGER,               -- `var` statements, initialised or not
     packages                INTEGER,               -- `package` statements
@@ -156,8 +156,7 @@ CREATE TABLE rust_metrics (
 );
 
 
--- Source of every benchmark .vpr file, by content (added by
--- db/migrations/003_member_results.sql). Kept apart from viper_metrics so the
+-- Source of every benchmark .vpr file, by content. Kept apart from viper_metrics so the
 -- metrics rows stay small; `runner index` / `bench` store it once per file. A
 -- line belongs to the last top-level declaration (method, function, predicate,
 -- domain, field, ...) starting at or before it, as for Silicon's errors.
@@ -300,7 +299,7 @@ CREATE TABLE helium_runs (
     per_rule            JSONB,                     -- {"<rule>": applications, ...}
     rule_timing         JSONB,                     -- {"<rule>": {"search": s, "apply": s}, ...} (slowest rules)
 
-    -- added by db/migrations/003_member_results.sql: one entry per result
+    -- added later: one entry per result
     -- Helium reported, in its order; NULL for runs from before
     members             JSONB,                     -- [{"name": "<member>[#requires|#ensures]", "status": <run_status>, "seconds": s, "message": ..}, ...]
 
@@ -359,13 +358,13 @@ CREATE TABLE rustc_runs (
 );
 
 
--- CI bookkeeping (added by db/migrations/002_ci_runs.sql).
+-- CI bookkeeping (CI connects as the role in db/bench_ci_role.sql).
 --
 -- A run is CI-owned when its run_id is in bench_runs. Nothing deletes CI rows:
 -- runs of every commit are kept, also after their PR is closed.
 -- bench_targets says what CI benchmarked a Helium commit for: one row per
 -- (commit, reason), a main commit or a head of a PR (every head a PR had).
--- closed_at (added by db/migrations/004_pr_closed.sql) marks the targets of a
+-- closed_at marks the targets of a
 -- closed PR; GitHub does not tell the runner whether it was merged. A target is
 -- complete when its commit has a COMPLETE bench_runs row.
 --

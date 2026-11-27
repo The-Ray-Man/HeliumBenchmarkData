@@ -2,6 +2,9 @@ name: helium-bench
 
 # Postgres holds the benchmark results (schema: db/schema.sql); Grafana reads
 # them through the data source in grafana/provisioning/datasources.
+#
+# Optional additions: compose.ci.yaml (the CI benchmark machine's GitHub
+# runner) and compose.tailscale.yaml (Grafana and pgAdmin on a tailnet).
 
 services:
   postgres:
@@ -22,8 +25,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-    networks:
-      - net
 
   grafana:
     image: grafana/grafana:13.2.4
@@ -34,7 +35,6 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
-      # The dashboards use the proposal's colours, lightened for the dark theme.
       GF_USERS_DEFAULT_THEME: dark
       # Infinity lets Helium Stats read branches and pull requests from GitHub's
       # REST API (data source in grafana/provisioning/datasources/github.yaml).
@@ -47,10 +47,7 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
       - "3000:3000"
-    networks:
-      - net
-      - tailscale
-      
+
   pgadmin:
     image: dpage/pgadmin4:latest
     restart: unless-stopped
@@ -67,33 +64,8 @@ services:
       - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
     ports:
       - "5050:80"
-    networks:
-      - net
-      - tailscale
-
-  tailscale:
-    image: tailscale/tailscale:latest
-    container_name: tailscale-sidecar
-    environment:
-      - TS_AUTHKEY=${TS_AUTHKEY}
-      - TS_STATE_DIR=/var/lib/tailscale
-      # Forwards the tailnet ports to Grafana and pgAdmin (tailscale/serve.json).
-      - TS_SERVE_CONFIG=/config/serve.json
-    volumes:
-      - ts-state:/var/lib/tailscale
-      - ./tailscale:/config:ro
-    networks:
-      - tailscale
-    restart: unless-stopped
 
 volumes:
   postgres-data:
   grafana-data:
   pgadmin-data:
-  ts-state:
-
-networks:
-  net:
-    external: true
-  tailscale:
-    external: true

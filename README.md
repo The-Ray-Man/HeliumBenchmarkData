@@ -1,19 +1,22 @@
-# HeliumBenchmarkData
+# helium-benchmark
 
-Benchmark suites (`suites`) for multiple backends, plus a local Postgres + Grafana setup for storing results and building dashboards.
+Benchmark suites (`suites`) for [Helium](https://github.com/viperproject/helium), Silicon and rustc, the runner that measures them, and a Postgres + Grafana setup that stores the results and shows them in dashboards. CI benchmarks every Helium commit on main and every pull request with it.
 
 ## Layout
 
-- `suites/<suite>/<family>/<test>.vpr` – benchmark programs.
-- `generation/` – generators for the `scaling` suite, and `sample_split.py`, which builds `cratesTop100Split2000` (a seeded random sample of 2000 `cratesTop100Split` functions).
-- `db/schema.sql` – results schema: `rust_metrics` and `viper_metrics` (metrics per file, keyed by the file's sha256), and `helium_runs`, `silicon_runs`, `rustc_runs` (one row per execution of that backend on a file, with backend-specific metric columns).
+- `suites/<suite>/<family>/<test>.vpr` – benchmark programs. `suites/README.md` says where each suite comes from and under which licence.
+- `generation/` – generators for the `scaling` suite (`scaling/gen_*.py`), and `subsample_suite.py`, which built `cratesTop100Split800` from `cratesTop100Split2000` (800 evenly spaced files, copied unchanged so their Silicon and rustc results are reused). CI benchmarks `cratesTop100Split800`; `cratesTop100Split2000` is deactivated, and its Helium runs stay under that suite name.
+- `db/schema.sql` – results schema (`db/bench_ci_role.sql` adds the restricted role CI connects as): `rust_metrics` and `viper_metrics` (metrics per file, keyed by the file's sha256), and `helium_runs`, `silicon_runs`, `rustc_runs` (one row per execution of that backend on a file, with backend-specific metric columns).
 - `runner/` – the benchmark runner (a single Rust crate). `runner/suite.example.json` describes every suite and family and how to run them (see [Suite configuration](#suite-configuration)).
-  - `runner/src/db/` – database access: the SeaORM entities for `db/schema.sql` (`entities/`, generated), connecting (`connection.rs`, reads `DATABASE_URL`, defaulting to the compose Postgres), and metric lookups (`queries.rs`).
+  - `runner/src/db/` – database access: the SeaORM entities for `db/schema.sql` (`entities/`, generated), connecting (`connection.rs`, reads `DATABASE_URL`, defaulting to the compose Postgres), metric lookups (`queries.rs`), and the writes that insert or overwrite a row (`upserts.rs`).
   - `runner/src/file_analyzer/` – static metrics of `.rs` and `.vpr` files.
-  - `runner/src/metrics.rs` – stores those metrics in the database.
+- `compose.yaml` – Postgres, Grafana and pgAdmin (`pgadmin/servers.json` preconfigures the server). `compose.ci.yaml` adds the CI benchmark machine's GitHub runner (see [Benchmark machine](#benchmark-machine)), `compose.tailscale.yaml` optionally puts Grafana and pgAdmin on a Tailscale tailnet (it needs `TS_AUTHKEY` in `.env`).
 - `grafana/` – Grafana provisioning (Postgres data source) and dashboards (`grafana/dashboards/*.json`).
   - `helium-stats.json` – one base Helium commit against several heads: coverage and soundness, speedup by phase (including the Z3 timings in `helium_runs.meta`) and between every pair, verdicts per file. Branches and pull requests come live from GitHub through the Infinity plugin (`grafana/provisioning/datasources/github.yaml`; unauthenticated GitHub allows 60 requests per hour, the file says how to add a token). File names link to this repository on GitHub.
-  - `helium-file.json` – one benchmark file: Helium's verdict per method, function and predicate next to Silicon's, with the code coloured by where they differ. Needs `db/migrations/003_member_results.sql`: Helium's per-member results (`helium_runs.members`) exist only for runs recorded after it, and the source (`viper_sources`) for files `runner index` / `bench` have stored. Opened from the "details" links in Helium Stats' file tables.
+  - `helium-file.json` – one benchmark file: Helium's verdict per method, function and predicate next to Silicon's, with the code coloured by where they differ. Helium's per-member results (`helium_runs.members`) exist only for runs recorded since the runner stores them, and the source (`viper_sources`) for files `runner index` / `bench` have stored. Opened from the "details" links in Helium Stats' file tables.
+  - `benchmark-runs.json` – the Helium commits CI benchmarked, by branch: whether each is running or complete, and for the running one its progress, speed against main and an estimate of the remaining time.
+  - `benchmark-statistics.json` – the benchmarks themselves: per suite and family, distributions of the static file metrics (`viper_metrics`, `rust_metrics`).
+  - `helium-z3.json` – how Helium versions use Z3: how many files send it queries, how many queries, and the time per file in each Z3 phase (`helium_runs.meta`).
   - `scaling.json` – Helium, Silicon and rustc on one scaling family over one knob (absolute, relative to each backend's smallest value, and the best-fitting linear / polynomial / exponential curve). Knob values are the numbers in the test name; their names live in the hidden `knobmap` variable, copied from the scaling families' `knobs` in `runner/suite.example.json`, so update it when a family is added.
 
 ## Quick start
@@ -34,13 +37,13 @@ cd runner
 sea-orm-cli generate entity -u postgres://helium:helium@localhost:5432/helium_bench -o src/db/entities --with-copy-enums
 ```
 
-To keep existing results, change an existing database with a script in `db/migrations/` instead (each also updates `db/schema.sql`, so a fresh database ends up the same). The scripts are idempotent; apply them in order:
+To keep existing results, change the existing database with an idempotent SQL script instead (`ALTER TABLE … ADD COLUMN IF NOT EXISTS …`), and make the same change in `db/schema.sql`, so a fresh database ends up the same:
 
 ```bash
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U helium -d helium_bench < db/migrations/001_viper_statement_kinds.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U helium -d helium_bench < change.sql
 ```
 
-A migration that adds `viper_metrics` / `rust_metrics` columns needs no backfill: the runner re-measures every file whose row has a NULL column on its next pass.
+A change that adds `viper_metrics` / `rust_metrics` columns needs no backfill: the runner re-measures every file whose row has a NULL column on its next pass.
 
 The CLI's major version must match the `sea-orm` dependency (`cargo install sea-orm-cli@2.0.4`). Generation overwrites only `src/db/entities/`; the rest of the `db` module is hand-written and re-exports the entities, so both `db::rustc_runs` and `db::entities::rustc_runs` work.
 
@@ -117,7 +120,7 @@ runner bench --config suite.ci.json --ci --run-id gh-<run id>-<attempt> --helium
 CI-owned runs are never deleted: runs of every commit CI benchmarked are kept, also after their PR is closed (merged or not). `bench_targets` records what each commit was benchmarked for: one row per main commit, and one per PR and head with the PR's number (a push to a PR adds a head; earlier heads stay). `closed_at` marks the targets of a closed PR; the dashboards show them as `PR #<number> (closed)`. Whether the PR was merged is not recorded, since the Helium workflow does not pass it on. Everything is driven by the GitHub workflow, nothing is run by hand:
 
 - `bench --ci` on a push to main registers the pushed commit as a main target; on a PR (`--pr <number>`), its head as a target of that PR, and reopens the PR's targets if it was closed (GitHub benchmarks a reopened PR). Targets registered this way have no `main_position`.
-- When a PR is closed (merged or not), `runner close-pr --pr <number>` sets `closed_at` on all its targets. Its runs and targets are kept. With squash and merge the squash commit is a new main commit, which the push to main benchmarks. (The comment in Helium's `.github/workflows/bench.yml` still says closing a PR removes its runs; that is no longer so.)
+- When a PR is closed (merged or not), `runner close-pr --pr <number>` sets `closed_at` on all its targets. Its runs and targets are kept. With squash and merge the squash commit is a new main commit, which the push to main benchmarks.
 
 ```bash
 runner close-pr --pr 12
@@ -126,7 +129,7 @@ runner sync --config suite.ci.json --pr 12=<head sha> --pr 15=<head sha>
 
 - `close-pr` (needs only `DATABASE_URL`) marks a closed PR's targets closed.
 - `sync` is not part of the workflow. It adds a target for every main commit and every open PR head that has none, so runs from before `bench` registered targets get one. It fetches `main` from `origin` in `helium.crate` (the working tree is not touched) and takes its commits from `helium.start_commit` on, following first parents; the open PRs come from GitHub (`--pr`, one per PR). It sets `main_position` of the main commits, reopens the PRs given and marks every other PR closed, and prints the targeted commits without a `COMPLETE` run, one per line on stdout: main commits oldest first, then PR heads. It deletes nothing, and fails, changing nothing, if the start commit is not on `origin/main`.
-- A database from before `db/migrations/004_pr_closed.sql` needs that migration before this runner is built: the runner reads and writes `bench_targets.closed_at`.
+- The runner reads and writes `bench_targets.closed_at`. A database created before that column was added needs `ALTER TABLE bench_targets ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;` before this runner is built.
 
 ## Benchmark machine
 
@@ -134,16 +137,18 @@ CI benchmarks run on a self-hosted GitHub Actions runner (label `bench`) that ru
 
 One-time setup:
 
-1. A Silicon checkout with its jar built (`sbt assembly`), e.g. in `/srv/silicon`. It is mounted read-only at the paths in `runner/suite.ci.json`.
+1. A Helium checkout and a Silicon checkout with its jar built (`sbt assembly`), by default next to this repository (`../helium`, `../silicon`). They are mounted at the paths in `runner/suite.ci.json` (`/opt/bench/...`), Silicon read-only.
 2. `.env` next to `compose.yaml` (git-ignored):
 
    ```
    DATABASE_URL=postgres://bench_ci:<a new password>@postgres:5432/helium_bench
-   SILICON_DIR=/srv/silicon
    RUNNER_TOKEN=<registration token>
+   # only when the checkouts are elsewhere:
+   HELIUM_DIR=/srv/helium
+   SILICON_DIR=/srv/silicon
    ```
 
-   The token comes from the Helium repo's Settings > Actions > Runners > New self-hosted runner, and is valid for an hour. It is only needed for the first start, which registers the runner; remove it afterwards. `RUNNER_NAME` (default `bench-1`) and `RUNNER_URL` (default the Helium repo) can be set there too.
+   The token comes from the Helium repo's Settings > Actions > Runners > New self-hosted runner, and is valid for an hour. It is only needed for the first start, which registers the runner; remove it afterwards. `RUNNER_NAME` (default `bench`) and `RUNNER_URL` (default the Helium repo) can be set there too.
 3. Start the database, create the role CI connects as (it can read and write rows, but not change tables), then the runner:
 
    ```bash
@@ -154,4 +159,8 @@ One-time setup:
 
 4. Settings > Actions > Runners shows the runner as Idle.
 
-Volumes keep the registration, the job workspace and the build caches across restarts and image rebuilds. To register again, remove the `runner-home` volume and start with a new `RUNNER_TOKEN`. Register exactly one runner with the label `bench`, so measurements never run in parallel. Uncomment `cpuset` in `compose.ci.yaml` to keep the benchmarks on fixed cores.
+Volumes keep the registration, the job workspace and the build caches across restarts and image rebuilds. To register again, remove the `runner-home` volume and start with a new `RUNNER_TOKEN`. Register exactly one runner with the label `bench`, so measurements never run in parallel. `cpuset` in `compose.ci.yaml` keeps the benchmarks on fixed cores (4–20); adapt it to the host's cores, or remove it.
+
+## Licence
+
+The repository's own code (runner, generators, dashboards, configuration) is licensed under the Mozilla Public License 2.0, see `LICENSE`. The benchmark programs in `suites/` keep the licences of the code they were derived from, see `suites/README.md`.
