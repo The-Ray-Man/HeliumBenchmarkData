@@ -10,7 +10,7 @@ Benchmark suites (`suites`) for [Helium](https://github.com/viperproject/helium)
 - `runner/` – the benchmark runner (a single Rust crate). `runner/suite.example.json` describes every suite and family and how to run them (see [Suite configuration](#suite-configuration)).
   - `runner/src/db/` – database access: the SeaORM entities for `db/schema.sql` (`entities/`, generated), connecting (`connection.rs`, reads `DATABASE_URL`, defaulting to the compose Postgres), metric lookups (`queries.rs`), and the writes that insert or overwrite a row (`upserts.rs`).
   - `runner/src/file_analyzer/` – static metrics of `.rs` and `.vpr` files.
-- `compose.yaml` – Postgres, Grafana and pgAdmin (`pgadmin/servers.json` preconfigures the server). `compose.ci.yaml` adds the CI benchmark machine's GitHub runner (see [Benchmark machine](#benchmark-machine)), `compose.tailscale.yaml` optionally puts Grafana and pgAdmin on a Tailscale tailnet (it needs `TS_AUTHKEY` in `.env`).
+- `compose.yaml` – Postgres, Grafana and pgAdmin (`pgadmin/servers.json` preconfigures the server). `compose.ci.yaml` adds the CI benchmark machine's GitHub runner (see [Benchmark machine](#benchmark-machine)).
 - `grafana/` – Grafana provisioning (Postgres data source) and dashboards (`grafana/dashboards/*.json`).
   - `helium-stats.json` – one base Helium commit against several heads: coverage and soundness, speedup by phase (including the Z3 timings in `helium_runs.meta`) and between every pair, verdicts per file. Branches and pull requests come live from GitHub through the Infinity plugin (`grafana/provisioning/datasources/github.yaml`; unauthenticated GitHub allows 60 requests per hour, the file says how to add a token). File names link to this repository on GitHub.
   - `helium-performance.json` – one Helium version against Silicon on one suite, with the files split into groups (by family, by number of Z3 queries, or with / without a Viper feature such as `Seq`, quantified permissions or fold/unfold) and filtered by feature, size and Silicon time: files and verdict agreement per group, speedup (geometric mean, percentiles, distribution), speedup with and without each feature, where Helium spends its time (phases, verifier activity, Z3, counters), Z3 queries (count, answers, time per query), how slower files differ from faster ones, and the files where Helium is slower than Silicon. Speedups count only files where both reach the same verdict.
@@ -140,7 +140,7 @@ CI benchmarks run on a self-hosted GitHub Actions runner (label `bench`) that ru
 One-time setup:
 
 1. A Helium checkout and a Silicon checkout with its jar built (`sbt assembly`), by default next to this repository (`../helium`, `../silicon`). They are mounted at the paths in `runner/suite.ci.json` (`/opt/bench/...`), Silicon read-only.
-2. `.env` next to `compose.yaml` (git-ignored):
+2. `.env` next to `compose.yaml` (git-ignored; `.env.example` lists every setting):
 
    ```
    DATABASE_URL=postgres://bench_ci:<a new password>@postgres:5432/helium_bench

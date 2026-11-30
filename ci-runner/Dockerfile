@@ -13,9 +13,9 @@ ARG RUST_TOOLCHAIN=nightly-2026-08-19
 # The Z3 Silicon runs with.
 ARG Z3_VERSION=4.8.7
 ARG Z3_ASSET=z3-4.8.7-x64-ubuntu-16.04
-# Version of the GitHub runner, e.g. 2.329.0; empty for the latest release.
-# The runner updates itself afterwards.
-ARG RUNNER_VERSION=
+# Version of the GitHub runner the image starts with; empty for the latest
+# release. The runner updates itself afterwards, as GitHub requires.
+ARG RUNNER_VERSION=2.338.2
 
 ENV DEBIAN_FRONTEND=noninteractive
 # build-essential: Helium's and the runner crate's builds. A JDK, not a JRE:
