@@ -88,6 +88,11 @@ CREATE TABLE viper_metrics (
     applies                 INTEGER,               -- `apply` statements
     other_stmts             INTEGER,               -- quasihavoc, fresh, constraining, local define, ...
     magic_wands             INTEGER,               -- `A --* B` expressions
+    quantified_perms        INTEGER,               -- `forall`s holding a permission (acc, predicate, wand); nested ones count once
+    seqs                    INTEGER,               -- `Seq` types and literals
+    sets                    INTEGER,               -- `Set` types and literals
+    multisets               INTEGER,               -- `Multiset` types and literals
+    maps                    INTEGER,               -- `Map` types and literals
 
     PRIMARY KEY (vpr_sha256)
 );

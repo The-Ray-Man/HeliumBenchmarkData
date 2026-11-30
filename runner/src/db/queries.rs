@@ -172,13 +172,18 @@ fn viper_problems(row: viper_metrics::Model) -> Vec<&'static str> {
         applies,
         other_stmts,
         magic_wands,
+        quantified_perms,
+        seqs,
+        sets,
+        multisets,
+        maps,
     } = row;
     null_columns!(
         loc, lines, bytes, methods, functions, predicates, domains, domain_functions, axioms,
         fields, adts, stmts, exps, folds, unfolds, heap_update_exps, inhales, exhales, asserts,
         assumes, accs, quantifiers, labels, gotos, ifs, whiles, assigns, method_calls,
         function_apps, old_exps, contract_clauses, refutes, var_decls, packages, applies,
-        other_stmts, magic_wands,
+        other_stmts, magic_wands, quantified_perms, seqs, sets, multisets, maps,
     )
 }
 

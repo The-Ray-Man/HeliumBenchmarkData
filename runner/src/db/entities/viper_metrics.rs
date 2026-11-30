@@ -46,6 +46,11 @@ pub struct Model {
     pub applies: Option<i32>,
     pub other_stmts: Option<i32>,
     pub magic_wands: Option<i32>,
+    pub quantified_perms: Option<i32>,
+    pub seqs: Option<i32>,
+    pub sets: Option<i32>,
+    pub multisets: Option<i32>,
+    pub maps: Option<i32>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

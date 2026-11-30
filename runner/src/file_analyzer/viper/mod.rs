@@ -92,6 +92,11 @@ impl From<&ViperMetrics> for viper_metrics::ActiveModel {
             applies: int(c.applies),
             other_stmts: int(c.other_stmts),
             magic_wands: int(c.magic_wands),
+            quantified_perms: int(c.quantified_perms),
+            seqs: int(c.seqs),
+            sets: int(c.sets),
+            multisets: int(c.multisets),
+            maps: int(c.maps),
             ..Default::default()
         }
     }
@@ -140,6 +145,16 @@ pub struct Counts {
     pub magic_wands: u64,
     /// Pre- and postconditions.
     pub contract_clauses: u64,
+    /// `forall`s whose body holds a permission: an `acc(...)`, a bare
+    /// predicate instance or a magic wand. A quantified permission nested in
+    /// another counts once, as the outer one. `forperm` is not one.
+    pub quantified_perms: u64,
+    /// Built-in collections: each type mention (`Seq[Int]`, nested ones
+    /// included) and each literal (`Seq(1, 2)`, `Set[Int]()`).
+    pub seqs: u64,
+    pub sets: u64,
+    pub multisets: u64,
+    pub maps: u64,
 }
 
 /// Analyzes the source of one `.vpr` file. Fails if it does not parse.
@@ -172,9 +187,19 @@ pub fn analyze(source: &str) -> Result<ViperMetrics, ParseError<LineCol>> {
             _ => None,
         })
         .collect();
+    let predicates = program
+        .0
+        .iter()
+        .filter_map(|d| match d {
+            Declaration::Predicate(p) => Some(ident_name(&p.signature.name.0)),
+            _ => None,
+        })
+        .collect();
     program.walk(&mut Counter {
         counts: &mut m.counts,
         methods: &methods,
+        predicates: &predicates,
+        in_quantified_perm: false,
     });
     Ok(m)
 }
@@ -187,10 +212,14 @@ fn ident_name(ident: &Ident) -> &str {
 /// Counts nodes into `counts`. The parser cannot tell `x := f(a)` (a function
 /// application) from `x := m(a)` (a method call) — both come out as
 /// [`AssignRhs::Call`] — so the walker is handed the program's method names to
-/// decide.
+/// decide. Likewise a bare predicate instance `P(x)` looks like a function
+/// application, so it is handed the predicate names too.
 struct Counter<'c, 'm> {
     counts: &'c mut Counts,
     methods: &'m HashSet<&'m str>,
+    predicates: &'m HashSet<&'m str>,
+    /// Inside the body of a quantified permission already counted.
+    in_quantified_perm: bool,
 }
 
 impl Counter<'_, '_> {
@@ -241,6 +270,38 @@ impl<'a> AstWalker<'a> for Counter<'_, '_> {
     }
 
     fn walk_exp_kind(&mut self, kind: &'a ExpKind) {
+        if let ExpKind::Quantifier(QuantifierKind::Forall, _, _, body) = kind
+            && !self.in_quantified_perm
+            && holds_permission(body, self.predicates)
+        {
+            self.counts.quantified_perms += 1;
+            self.in_quantified_perm = true;
+            self.count_exp_kind(kind);
+            self.in_quantified_perm = false;
+        } else {
+            self.count_exp_kind(kind);
+        }
+    }
+
+    fn walk_type(&mut self, ty: &'a Type) {
+        if let Type::Domain(name, _) = ty {
+            self.count_collection(ident_name(name));
+        }
+        ty.walk_children(self);
+    }
+
+    fn walk_contract(&mut self, contract: &'a Contract) {
+        self.counts.contract_clauses +=
+            (contract.precondition.len() + contract.postcondition.len()) as u64;
+        contract.walk_children(self);
+    }
+}
+
+impl<'a> Counter<'_, '_> {
+    fn count_exp_kind(&mut self, kind: &'a ExpKind) {
+        if let ExpKind::Unsupported(what) = kind {
+            self.count_collection(what);
+        }
         let c = &mut *self.counts;
         c.exps += 1;
         match kind {
@@ -255,11 +316,47 @@ impl<'a> AstWalker<'a> for Counter<'_, '_> {
         kind.walk_children(self);
     }
 
-    fn walk_contract(&mut self, contract: &'a Contract) {
-        self.counts.contract_clauses +=
-            (contract.precondition.len() + contract.postcondition.len()) as u64;
-        contract.walk_children(self);
+    /// Counts `name` if it is a built-in collection: a type's name, or the
+    /// marker the parser leaves for a collection literal.
+    fn count_collection(&mut self, name: &str) {
+        let c = &mut *self.counts;
+        match name {
+            "Seq" => c.seqs += 1,
+            "Set" => c.sets += 1,
+            "Multiset" => c.multisets += 1,
+            "Map" => c.maps += 1,
+            _ => {}
+        }
     }
+}
+
+/// Whether `exp` holds a permission: an `acc(...)`, a bare instance of one of
+/// `predicates`, or a magic wand.
+fn holds_permission(exp: &Exp, predicates: &HashSet<&str>) -> bool {
+    struct Finder<'p> {
+        predicates: &'p HashSet<&'p str>,
+        found: bool,
+    }
+    impl<'a> AstWalker<'a> for Finder<'_> {
+        fn walk_exp_kind(&mut self, kind: &'a ExpKind) {
+            match kind {
+                ExpKind::Acc(_) | ExpKind::MagicWand(..) => self.found = true,
+                ExpKind::Call(call) if self.predicates.contains(ident_name(&call.name)) => {
+                    self.found = true
+                }
+                _ => {}
+            }
+            if !self.found {
+                kind.walk_children(self);
+            }
+        }
+    }
+    let mut finder = Finder {
+        predicates,
+        found: false,
+    };
+    exp.walk(&mut finder);
+    finder.found
 }
 
 #[cfg(test)]
@@ -345,6 +442,49 @@ method m(x: Ref)
         assert_eq!((c.asserts, c.refutes, c.other_stmts), (2, 1, 1));
         // Every statement, the `fold` inside the package block included.
         assert_eq!(c.stmts, 9);
+    }
+
+    #[test]
+    fn counts_quantified_permissions() {
+        let src = "\
+field f: Int
+predicate P(x: Ref)
+function g(x: Ref): Bool
+method m(xs: Set[Ref])
+  requires forall x: Ref :: x in xs ==> acc(x.f)
+  requires forall x: Ref :: x in xs ==> P(x)
+  requires forall x: Ref :: x in xs ==> g(x)
+  requires forall x: Ref, y: Ref :: x in xs ==> (forall z: Ref :: z == y ==> acc(z.f, 1/2))
+  requires forall x: Ref :: x in xs ==> (acc(x.f) --* P(x))
+  requires exists x: Ref :: x in xs
+  ensures forperm x: Ref [x.f] :: false
+";
+        let c = analyze(src).unwrap().counts;
+        // Not the `g` one, nor the `exists` or the `forperm`; the nested pair
+        // once.
+        assert_eq!(c.quantified_perms, 4);
+        assert_eq!(c.quantifiers, 8);
+    }
+
+    #[test]
+    fn counts_collections() {
+        let src = "\
+field s: Seq[Int]
+function f(m: Map[Int, Set[Ref]]): Multiset[Int]
+method m(x: Seq[Seq[Int]])
+{
+  var a: Set[Int] := Set(1, 2)
+  var b: Seq[Int] := Seq[Int]()
+  var c: Multiset[Int] := Multiset(1)
+  var d: Map[Int, Int] := Map(1 := 2)
+  assert |a| == 2
+}
+";
+        let c = analyze(src).unwrap().counts;
+        assert_eq!((c.seqs, c.sets, c.multisets, c.maps), (5, 3, 3, 3));
+
+        let none = analyze("domain D { function d(i: Int): Int }\nmethod m(x: Int)\n").unwrap().counts;
+        assert_eq!((none.seqs, none.sets, none.multisets, none.maps), (0, 0, 0, 0));
     }
 
     #[test]
