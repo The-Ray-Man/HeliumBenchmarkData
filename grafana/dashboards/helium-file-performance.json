@@ -1,0 +1,1872 @@
+{
+  "uid": "helium-file-perf",
+  "title": "Helium File Performance",
+  "description": "Where one Helium version spent its time on one file: phases, verifier activities, members, rewrite rules and Z3.",
+  "tags": [
+    "helium"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 42,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "links": [
+    {
+      "title": "Helium Performance",
+      "type": "link",
+      "url": "/d/helium-performance",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Verdicts of this file (Helium File)",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/helium-file/helium-file?var-file=${file}&var-version=${version}&var-base=${version}"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "file",
+        "label": "File",
+        "description": "The benchmark file (by content).",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT vpr_sha256 AS __value,\n       min(suite || '/' || coalesce(family || '/', '') || test)\n         || CASE WHEN count(*) OVER (PARTITION BY min(suite || '/' || coalesce(family || '/', '') || test)) > 1\n                 THEN ' @' || left(vpr_sha256, 8) ELSE '' END AS __text\nFROM helium_runs GROUP BY vpr_sha256 ORDER BY 2",
+        "definition": "SELECT vpr_sha256 AS __value,\n       min(suite || '/' || coalesce(family || '/', '') || test)\n         || CASE WHEN count(*) OVER (PARTITION BY min(suite || '/' || coalesce(family || '/', '') || test)) > 1\n                 THEN ' @' || left(vpr_sha256, 8) ELSE '' END AS __text\nFROM helium_runs GROUP BY vpr_sha256 ORDER BY 2",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {}
+      },
+      {
+        "type": "query",
+        "name": "version",
+        "label": "Helium version",
+        "description": "Versions with runs of this file, newest first.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version IS NOT NULL AND status <> 'SKIPPED' GROUP BY 1\n),\ntg AS (\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n)\nSELECT version AS __value,\n       left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS __text\nFROM v LEFT JOIN tg USING (version) ORDER BY first_run DESC",
+        "definition": "WITH v AS (\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version IS NOT NULL AND status <> 'SKIPPED' GROUP BY 1\n),\ntg AS (\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n)\nSELECT version AS __value,\n       left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS __text\nFROM v LEFT JOIN tg USING (version) ORDER BY first_run DESC",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {}
+      },
+      {
+        "type": "query",
+        "name": "path",
+        "label": "Path",
+        "hide": 2,
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT min(suite || '/' || coalesce(family || '/', '') || test) FROM helium_runs WHERE vpr_sha256 = ${file:sqlstring}",
+        "definition": "SELECT min(suite || '/' || coalesce(family || '/', '') || test) FROM helium_runs WHERE vpr_sha256 = ${file:sqlstring}",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "options": [],
+        "current": {}
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "row",
+      "id": 1,
+      "title": "${path}",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Overview",
+      "description": "Helium: median wall time over this version's runs of the file. Silicon: its latest verdict and median wall time. Speedup = Silicon / Helium.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, h AS (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY wall_s) AS wall, max(status)::text AS status, avg(peak_rss_mb) AS rss FROM r),\ns AS (\n  -- Silicon's latest verdict (one it decided, if any)\n  SELECT status::text AS status, wall FROM (\n    SELECT run_id, max(started_at) AS started, max(status) AS status, percentile_cont(0.5) WITHIN GROUP (ORDER BY wall_s) AS wall\n    FROM silicon_runs WHERE vpr_sha256 = ${file:sqlstring} AND status <> 'SKIPPED' GROUP BY run_id) x\n  ORDER BY status IN ('VERIFIED', 'FAILED') DESC, started DESC LIMIT 1\n)\nSELECT h.wall AS \"Helium\", s.wall AS \"Silicon\", s.wall / nullif(h.wall, 0) AS \"Speedup\",\n       h.status AS \"Helium verdict\", s.status AS \"Silicon verdict\", h.rss AS \"Helium peak memory\",\n       v.loc AS \"Viper LOC\", v.methods AS \"Methods\"\nFROM h LEFT JOIN s ON true LEFT JOIN viper_metrics v ON v.vpr_sha256 = ${file:sqlstring}\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Helium"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Silicon"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Speedup"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#f2495c",
+                      "value": null
+                    },
+                    {
+                      "color": "#ff9830",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "#73bf69",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Helium peak memory"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decmbytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*verdict"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "table",
+      "id": 3,
+      "title": "This file vs. the suite",
+      "description": "This file's headline numbers next to the rest of its suite. Suite median / mean: over every file of the same suite that this Helium version ran (means over each file's runs). × median: this file / the suite median. Percentile in suite: share of the suite's files with a lower value. The suite's speedups count only files where Helium and Silicon reach the same verdict, as on Helium Performance (this file's speedup is shown either way). For the speedup a low percentile is bad; for times, a high one.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\ns AS (\n  -- Silicon per file: latest verdict (one it decided, if any) and median wall time of that run\n  SELECT DISTINCT ON (vpr_sha256) vpr_sha256, status, wall FROM (\n    SELECT run_id, vpr_sha256, max(started_at) AS started, max(status) AS status,\n           percentile_cont(0.5) WITHIN GROUP (ORDER BY wall_s) AS wall\n    FROM silicon_runs WHERE status <> 'SKIPPED' AND vpr_sha256 IN (SELECT vpr_sha256 FROM f) GROUP BY 1, 2) q\n  ORDER BY vpr_sha256, status IN ('VERIFIED', 'FAILED') DESC, started DESC\n),\nfs AS (\n  SELECT f.*, s.wall AS s_wall,\n         -- speedup as on Helium Performance: only where both reach the same verdict (this file: always)\n         CASE WHEN (f.status = s.status AND f.status IN ('VERIFIED', 'FAILED') OR f.vpr_sha256 = ${file:sqlstring})\n                   AND f.wall > 0 AND s.wall > 0 THEN s.wall / f.wall END AS speedup\n  FROM f LEFT JOIN s USING (vpr_sha256)\n),\nx AS (SELECT fs.vpr_sha256, x.o, x.label, nullif(x.val, 'NaN') AS val FROM fs CROSS JOIN LATERAL (VALUES\n  (1, 'Helium time (s)', wall), (2, 'Silicon time (s)', s_wall), (3, 'Speedup over Silicon', speedup),\n  (4, 'Helium verify (s)', verify), (5, 'Helium peak memory (MB)', rss),\n  (6, 'Z3 queries', z_calls), (7, 'Z3 time per query (ms)', 1000 * (coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)) / nullif(z_calls, 0)),\n  (8, 'Z3 unknown answers', z_unknown)\n) x(o, label, val)),\nme AS (SELECT o, label, val FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Measure\", me.val AS \"This file\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.val) AS \"Suite median\",\n       avg(x.val) AS \"Suite mean\",\n       me.val / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.val), 0) AS \"× median\",\n       avg((x.val < me.val)::int) FILTER (WHERE x.val IS NOT NULL) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.val ORDER BY me.o\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 3
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Measure"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 240
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "× median"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#5794f2",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "#ff9830",
+                      "value": 2
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Percentile in suite"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": 4,
+      "title": "Where Helium's time went",
+      "description": "Seconds: mean over this version's runs of the file. The phases add up to Helium's wall time ('Startup and other': process start and I/O); the 'Verify ›' rows split the verify phase into everything Helium times: e-graph rule search, application and rebuilding (all saturations), cloning scratch graphs and Z3. 'Not timed by Helium': the rest of the verify phase. Share: of this file's Helium wall time. Suite median / mean: over every file of the same suite that this Helium version ran (means over each file's runs). × median: this file / the suite median. Percentile in suite: share of the suite's files with a lower value.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 17
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\nx AS (SELECT f.vpr_sha256, x.o, x.label, nullif(x.secs, 'NaN') AS secs FROM f CROSS JOIN LATERAL (VALUES\n  (0, 'Helium wall time', wall),\n  (1, 'Startup and other', greatest(wall - (coalesce(parse, 0) + coalesce(macros, 0) + coalesce(idents, 0) + coalesce(disambiguate, 0) + coalesce(globals, 0) + coalesce(typecheck, 0) + coalesce(analysis, 0) + coalesce(translate, 0) + coalesce(verify, 0)), 0)),\n  (2, 'Parse', parse), (3, 'Macros', macros), (4, 'Identifiers', idents), (5, 'Disambiguate', disambiguate),\n  (6, 'Globals', globals), (7, 'Type check', typecheck), (8, 'Analyze', analysis), (9, 'Translate', translate),\n  (10, 'Verify', verify),\n  (11, 'Verify › rule search', search),\n  (12, 'Verify › rule application', apply),\n  (13, 'Verify › e-graph rebuilding', rebuild),\n  (14, 'Verify › cloning scratch graphs', sclone),\n  (15, 'Verify › Z3 init', z_init),\n  (16, 'Verify › Z3 build query', z_build),\n  (17, 'Verify › Z3 assert', z_assert),\n  (18, 'Verify › Z3 solve', z_solve),\n  (19, 'Verify › not timed by Helium', greatest(verify - coalesce(search, 0) - coalesce(apply, 0) - coalesce(rebuild, 0) - coalesce(sclone, 0) - (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)), 0))\n) x(o, label, secs)),\nme AS (SELECT o, label, secs FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Where\", me.secs AS \"Seconds\",\n       me.secs / nullif((SELECT secs FROM me WHERE o = 0), 0) AS \"Share\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs) AS \"Suite median\",\n       avg(x.secs) AS \"Suite mean\",\n       me.secs / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs), 0) AS \"× median\",\n       avg((x.secs < me.secs)::int) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.secs ORDER BY me.o\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Where"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 280
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Seconds|Suite median|Suite mean"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "× median"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#5794f2",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "#ff9830",
+                      "value": 2
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Percentile in suite"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": 5,
+      "title": "Verify phase by graph kind",
+      "description": "The verify phase split by the graph the e-graph work happened on, plus Z3, which runs outside the e-graph. Share: of this file's verify phase. Suite median / mean: over every file of the same suite that this Helium version ran (means over each file's runs). × median: this file / the suite median. Percentile in suite: share of the suite's files with a lower value.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 14,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\nx AS (SELECT f.vpr_sha256, x.o, x.label, nullif(x.secs, 'NaN') AS secs FROM f CROSS JOIN LATERAL (VALUES\n  (0, 'Verify phase', verify),\n  (1, 'Ground graph', ground), (2, 'Scratch graphs', scratch), (3, 'Probes', probe), (4, 'Cloning scratch graphs', sclone),\n  (5, 'Z3 (outside the e-graph)', coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)),\n  (6, 'Not timed by Helium', greatest(verify - coalesce(ground, 0) - coalesce(scratch, 0) - coalesce(probe, 0) - coalesce(sclone, 0) - (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)), 0))\n) x(o, label, secs)),\nme AS (SELECT o, label, secs FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Where\", me.secs AS \"Seconds\",\n       me.secs / nullif((SELECT secs FROM me WHERE o = 0), 0) AS \"Share\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs) AS \"Suite median\",\n       avg(x.secs) AS \"Suite mean\",\n       me.secs / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs), 0) AS \"× median\",\n       avg((x.secs < me.secs)::int) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.secs ORDER BY me.o\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Where"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Seconds|Suite median|Suite mean"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "× median"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#5794f2",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "#ff9830",
+                      "value": 2
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Percentile in suite"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": 6,
+      "title": "Runs",
+      "description": "Every run the means are over: one per iteration (and per test path, if several tests have this content).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 31,
+        "w": 10,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\nSELECT suite || '/' || coalesce(family || '/', '') || test AS \"Test\", iteration AS \"Iteration\", run_id AS \"Run\", status::text AS \"Verdict\",\n       wall_s AS \"Wall (s)\", self_s AS \"Helium self (s)\", verify_s AS \"Verify (s)\",\n       (meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8 AS \"Z3 (s)\",\n       peak_rss_mb AS \"Peak memory (MB)\", message AS \"Message\"\nFROM r ORDER BY 1, started_at, iteration\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Wall (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Helium self (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verify (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Peak memory (MB)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decmbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Iteration"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 7,
+      "title": "Members",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "barchart",
+      "id": 8,
+      "title": "Slowest members",
+      "description": "The 15 methods, functions and predicates (#requires / #ensures: their contracts) Helium spent most time on, mean seconds over the runs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 10,
+        "h": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, m AS (SELECT e->>'name' AS name, avg((e->>'seconds')::float8) AS secs FROM r, jsonb_array_elements(r.members) e GROUP BY 1)\nSELECT name AS \"Member\", secs AS \"Seconds\" FROM m ORDER BY secs DESC NULLS LAST LIMIT 15\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "decimals": 3
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "fullHighlight": false,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none",
+          "hideZeros": false
+        },
+        "xField": "Member"
+      }
+    },
+    {
+      "type": "table",
+      "id": 9,
+      "title": "Time per member",
+      "description": "Helium's time per member (helium_runs.members; empty for runs recorded before the runner stored members). Share: of the summed member time, which is close to the verify phase.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 41,
+        "w": 14,
+        "h": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, m AS (\n  SELECT e->>'name' AS name, mode() WITHIN GROUP (ORDER BY e->>'status') AS status,\n         avg((e->>'seconds')::float8) AS secs, max(e->>'message') AS msg\n  FROM r, jsonb_array_elements(r.members) e GROUP BY 1\n)\nSELECT name AS \"Member\", status AS \"Verdict\", secs AS \"Seconds\",\n       secs / nullif(sum(secs) OVER (), 0) AS \"Share of member time\", msg AS \"Message\"\nFROM m ORDER BY secs DESC NULLS LAST\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Member"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 380
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of member time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 10,
+      "title": "Rewrite rules",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 11,
+      "title": "Time per rule",
+      "description": "E-graph rewrite rules by search + apply time (rule_timing) and applications (per_rule), means over the runs; at most 200 rules.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, t AS (SELECT k AS rule, avg((v->>'search')::float8) AS search, avg((v->>'apply')::float8) AS apply\n        FROM r, jsonb_each(r.rule_timing) e(k, v) GROUP BY 1),\np AS (SELECT k AS rule, avg((v #>> '{}')::float8) AS apps FROM r, jsonb_each(r.per_rule) e(k, v) GROUP BY 1)\nSELECT rule AS \"Rule\", t.search + t.apply AS \"Total (s)\", t.search AS \"Search (s)\", t.apply AS \"Apply (s)\",\n       (t.search + t.apply) / nullif(sum(t.search + t.apply) OVER (), 0) AS \"Share of rule time\",\n       p.apps AS \"Applications\", 1e6 * t.apply / nullif(p.apps, 0) AS \"Apply per application (µs)\"\nFROM t FULL JOIN p USING (rule)\nORDER BY 2 DESC NULLS LAST, p.apps DESC NULLS LAST\nLIMIT 200\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rule"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 320
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Search (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Apply (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of rule time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applications"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Apply per application (µs)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 12,
+      "title": "Z3",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 67,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 13,
+      "title": "Z3 queries",
+      "description": "Queries Helium sent to Z3 and Z3's answers (unsat: the goal is proved), means over the runs. Time per query: building the query, asserting its facts and solving. Z3 total includes Z3's start-up.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\nSELECT z_calls AS \"Queries\", z_unsat AS \"Unsat\", z_sat AS \"Sat\", z_unknown AS \"Unknown\", z_retries AS \"Retries\",\n       z_facts / nullif(z_calls, 0) AS \"Facts per query\",\n       1000 * (coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)) / nullif(z_calls, 0) AS \"Time per query\",\n       1000 * z_solve / nullif(z_calls, 0) AS \"Solve per query\",\n       coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0) AS \"Z3 total\",\n       (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)) / nullif(verify, 0) AS \"Share of verify\"\nFROM a\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "decimals": 0,
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Retries"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Facts per query"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time per query"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Solve per query"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 total"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of verify"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "row",
+      "id": 14,
+      "title": "Compared with the rest of the suite",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 15,
+      "title": "Verifier counters",
+      "description": "This file's verifier counters next to the median over every file of the suite with the same Helium version. Percentile: share of the suite's files with a lower value; a counter far above the median hints at where the extra time comes from.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 73,
+        "w": 12,
+        "h": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, c AS (\n  -- per file of the same suite and version: the mean of each counter over its runs\n  SELECT hr.vpr_sha256, x.o, x.name, avg(x.val) AS val\n  FROM helium_runs hr CROSS JOIN LATERAL (VALUES\n    (0, 'Wall time (s)', (wall_s)::float8),\n    (1, 'Verify (s)', (verify_s)::float8),\n    (2, 'Peak memory (MB)', (peak_rss_mb)::float8),\n    (3, 'Saturations', (saturations)::float8),\n    (4, 'Saturation iterations', (sat_iterations)::float8),\n    (5, 'Reduces', (reduces)::float8),\n    (6, 'Rule applications', (rule_applications)::float8),\n    (7, 'Instantiations processed', (insts_processed)::float8),\n    (8, 'Peak e-graph nodes', (egraph_nodes_peak)::float8),\n    (9, 'Peak e-graph classes', (egraph_classes_peak)::float8),\n    (10, 'Probe saturations', (probe_saturations)::float8),\n    (11, 'Probe iterations', (probe_iterations)::float8),\n    (12, 'Probe reduces', (probe_reduces)::float8),\n    (13, 'Probe early stops', (probe_early_stops)::float8),\n    (14, 'Scratch clones', (block_scratch_clones)::float8),\n    (15, 'Scratch saturations', (block_scratch_saturations)::float8),\n    (16, 'Scratch iterations', (block_scratch_iterations)::float8),\n    (17, 'Scratch free hits', (block_scratch_freehits)::float8),\n    (18, 'Prove calls', (prove_calls)::float8),\n    (19, 'Prove: goal true', (prove_goal_true)::float8),\n    (20, 'Prove: inconsistent', (prove_inconsistent)::float8),\n    (21, 'Prove: dead block', (prove_dead_block)::float8),\n    (22, 'Prove: memo', (prove_memo)::float8),\n    (23, 'Prove: saturate', (prove_saturate)::float8),\n    (24, 'Prove: probe', (prove_probe)::float8),\n    (25, 'Prove: ite decompose', (prove_ite_decompose)::float8),\n    (26, 'Deferred instantiations', ((meta->'stats'->>'inst_deferred')::float8)::float8),\n    (27, 'Instantiation guard skips', ((meta->'stats'->>'inst_guard_skips')::float8)::float8),\n    (28, 'Peak instantiation generation', ((meta->'stats'->>'inst_generation_peak')::float8)::float8),\n    (29, 'Saturation bound stops', ((meta->'stats'->>'sat_bound_stops')::float8)::float8),\n    (30, 'Scratch inherits', ((meta->'stats'->>'block_scratch_inherits')::float8)::float8),\n    (31, 'Z3 queries', ((meta->'stats'->'z3_timing'->>'calls')::float8)::float8),\n    (32, 'Z3 unknown answers', ((meta->'stats'->'z3_timing'->>'unknown')::float8)::float8),\n    (33, 'Z3 facts', ((meta->'stats'->'z3_timing'->>'facts')::float8)::float8),\n    (34, 'Z3 time (s)', ((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8)::float8)\n  ) x(o, name, val)\n  WHERE hr.suite = (SELECT suite FROM a) AND hr.backend_version || CASE WHEN coalesce(hr.dirty, false) THEN '+hr.dirty' ELSE '' END = ${version:sqlstring}\n    AND hr.status <> 'SKIPPED'\n  GROUP BY 1, 2, 3\n),\nme AS (SELECT o, name, val FROM c WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.name AS \"Counter\", me.val AS \"This file\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY c.val) AS \"Suite median\",\n       me.val / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY c.val), 0) AS \"× suite median\",\n       avg((c.val < me.val)::int) AS \"Percentile in suite\"\nFROM me JOIN c USING (o, name)\nGROUP BY me.o, me.name, me.val ORDER BY me.o\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Counter"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "This file"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Suite median"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "× suite median"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#5794f2",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "#ff9830",
+                      "value": 2
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Percentile in suite"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": 16,
+      "title": "Program metrics",
+      "description": "This file's Viper metrics (viper_metrics) next to the median over the suite's files, most unusual first.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 73,
+        "w": 12,
+        "h": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, me AS (SELECT key, (value #>> '{}')::float8 AS val\n         FROM viper_metrics v, jsonb_each(to_jsonb(v) - 'vpr_sha256' - 'measured_at' - 'metrics_commit')\n         WHERE v.vpr_sha256 = ${file:sqlstring} AND jsonb_typeof(value) = 'number'),\nsu AS (SELECT key, (value #>> '{}')::float8 AS val\n       FROM (SELECT DISTINCT vpr_sha256 FROM benchmarks WHERE suite = (SELECT suite FROM a)) b\n       JOIN viper_metrics v USING (vpr_sha256), jsonb_each(to_jsonb(v) - 'vpr_sha256' - 'measured_at' - 'metrics_commit')\n       WHERE jsonb_typeof(value) = 'number')\nSELECT me.key AS \"Metric\", me.val AS \"This file\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY su.val) AS \"Suite median\",\n       avg((su.val < me.val)::int) AS \"Percentile in suite\"\nFROM me JOIN su USING (key)\nGROUP BY me.key, me.val\nORDER BY avg((su.val < me.val)::int) DESC, me.key\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Metric"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "This file"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Suite median"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Percentile in suite"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ]
+}
