@@ -363,6 +363,98 @@ CREATE TABLE rustc_runs (
 );
 
 
+-- Z3 queries: what Helium's Z3 rung was asked, per Helium build and .vpr file.
+--
+-- Not every file is logged. After a file's timed Helium runs, the runner looks
+-- at their `z3_timing` stats and logs the file's queries with one extra,
+-- untimed run (`SILVER_OXIDE_Z3_LOG`) when Z3 took long, took a large share of
+-- Helium's time, or answered `unknown` (thresholds: `helium.z3_log` in the
+-- suite config). The queries are the same in every iteration, so a file is
+-- logged once per build: (backend_version, dirty, vpr_sha256).
+--
+-- z3_query_logs has one row per logged file, z3_queries one row per query,
+-- and z3_query_shapes the query texts (1-2 kB each), stored once however many
+-- builds and files ask the same query:
+--
+--   z3_query_logs l JOIN z3_queries q ON q.log_id = l.id
+--                   JOIN z3_query_shapes s USING (shape)
+--
+-- A Helium build without query logging writes no lines; such files get no row.
+
+CREATE TABLE z3_query_logs (
+    id                  BIGINT        GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    backend_version     VARCHAR       NOT NULL,    -- = helium_runs.backend_version
+    dirty               BOOLEAN       NOT NULL,    -- = helium_runs.dirty
+    vpr_sha256          VARCHAR       NOT NULL REFERENCES viper_metrics,
+    run_id              VARCHAR       NOT NULL,    -- benchmark run that logged it (= helium_runs.run_id)
+    logged_at           TIMESTAMPTZ   NOT NULL,
+    status              run_status    NOT NULL,    -- outcome of the logging run; TIMED_OUT keeps the lines written before the kill
+    log_schema          INTEGER,                   -- the log lines' `schema`; NULL if no lines
+
+    -- why the file was picked, from its timed runs (medians over iterations)
+    reasons             VARCHAR[]     NOT NULL,    -- any of 'z3_time', 'z3_share', 'unknown'
+    z3_s                DOUBLE PRECISION,          -- z3_timing build + solve + init
+    self_s              DOUBLE PRECISION,          -- Helium's own total
+    z3_calls            BIGINT,
+    z3_unknown          BIGINT,
+
+    -- totals of the logged queries, so file-level panels need no aggregate
+    queries             INTEGER       NOT NULL,
+    unsat               INTEGER       NOT NULL,
+    sat                 INTEGER       NOT NULL,
+    unknown             INTEGER       NOT NULL,
+
+    UNIQUE (backend_version, dirty, vpr_sha256)
+);
+
+-- A query `[pc] |- goal` at three levels of abstraction (see Helium's
+-- src/verify/z3/log.rs): l2 keeps function and type names, l3 replaces the
+-- program-specific ones by their role, l4 is l3 cut off at depth 3. l2
+-- determines the others, so its hash is the key. Group by l3 or l4 to find
+-- query shapes that recur across files.
+CREATE TABLE z3_query_shapes (
+    shape               VARCHAR       PRIMARY KEY, -- sha256 of l2
+    l2                  TEXT          NOT NULL,
+    l3                  TEXT          NOT NULL,
+    l4                  TEXT          NOT NULL
+);
+
+CREATE INDEX z3_query_shapes_l4 ON z3_query_shapes (l4);
+
+-- One line of the query log, in the order Helium asked.
+CREATE TABLE z3_queries (
+    log_id              BIGINT        NOT NULL REFERENCES z3_query_logs ON DELETE CASCADE,
+    seq                 INTEGER       NOT NULL,    -- 0-based position in the log
+
+    -- origin
+    unit_kind           VARCHAR,                   -- method, function, predicate, ...
+    unit                VARCHAR,                   -- the member's name
+    block               VARCHAR,
+    inst_idx            INTEGER,
+    inst                VARCHAR,
+    construct           VARCHAR,
+    obligation          VARCHAR       NOT NULL,
+
+    -- outcome and cost
+    verdict             VARCHAR       NOT NULL CHECK (verdict IN ('unsat', 'sat', 'unknown')),
+    needs_foralls       BOOLEAN,                   -- only asked with the program's quantifiers
+    retried             BOOLEAN,                   -- asked again with them after failing without
+    build_s             DOUBLE PRECISION,
+    solve_s             DOUBLE PRECISION,
+    rlimit              BIGINT,                    -- per-check limit in force
+    rlimit_used         BIGINT,                    -- deterministic cost, unlike the times
+
+    -- the query
+    pc_lits             INTEGER,
+    shape               VARCHAR       REFERENCES z3_query_shapes,  -- NULL if the line had no l2
+    extra               JSONB,                     -- fields of newer log schemas without a column
+
+    PRIMARY KEY (log_id, seq)
+);
+
+CREATE INDEX z3_queries_shape ON z3_queries (shape);
+
+
 -- CI bookkeeping (CI connects as the role in db/bench_ci_role.sql).
 --
 -- A run is CI-owned when its run_id is in bench_runs. Nothing deletes CI rows:

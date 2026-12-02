@@ -23,6 +23,7 @@ use crate::utils::hash_file;
 pub mod helium;
 pub mod rustc;
 pub mod silicon;
+pub mod z3_log;
 
 /// A measured tool.
 pub trait Executor {
@@ -63,6 +64,12 @@ pub trait Executor {
     /// `ctx.scratch`; a run that does not finish within `ctx.timeout` is
     /// killed and returned with `timed_out` set.
     fn run(&mut self, input: &Path, ctx: &RunContext) -> std::io::Result<RawRun>;
+
+    /// An untimed warm-up run; by default the same as [`Executor::run`].
+    /// Helium uses it to log its Z3 queries at no extra cost (see [`z3_log`]).
+    fn run_warmup(&mut self, input: &Path, ctx: &RunContext) -> std::io::Result<RawRun> {
+        self.run(input, ctx)
+    }
 
     /// Read a finished run. Never called on a timed-out run, whose output
     /// may be incomplete.
@@ -204,7 +211,7 @@ pub async fn measure<C: ConnectionTrait, E: Executor>(
     // warmup run
     let warmup = if exec.per_file_warmup() { ctx.warmup } else { 0 };
     for i in 0..warmup {
-        match exec.run(input, ctx) {
+        match exec.run_warmup(input, ctx) {
             Ok(raw) => debug!("{bench}: {} warm-up {}/{warmup}: {raw}", exec.name(), i + 1),
             Err(err) => warn!("{bench}: {} warm-up run failed: {err}", exec.name()),
         }

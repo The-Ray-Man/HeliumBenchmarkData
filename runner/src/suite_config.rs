@@ -55,6 +55,25 @@ pub struct HeliumConfig {
     /// main commit from it on is kept.
     #[serde(deserialize_with = "deserialize_commit")]
     pub start_commit: String,
+    /// Which files get their Z3 queries logged (table `z3_queries`); absent:
+    /// none.
+    #[serde(default)]
+    pub z3_log: Option<Z3LogConfig>,
+}
+
+/// When a file's Z3 queries are worth logging, judged from its timed Helium
+/// runs (medians over the iterations). Any one criterion selects the file.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Z3LogConfig {
+    /// Z3 took at least this many seconds (`z3_timing` build + solve + init).
+    pub min_z3_seconds: f64,
+    /// Z3 took at least this share (0..1) of Helium's own time ...
+    pub min_z3_share: f64,
+    /// ... and at least this many seconds, so tiny files do not qualify by share.
+    pub min_share_z3_seconds: f64,
+    /// Z3 answered `unknown` at least this often.
+    pub min_unknown: u64,
 }
 
 /// How to run Silicon in a warmed-up JVM.

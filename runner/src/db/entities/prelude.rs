@@ -9,3 +9,6 @@ pub use super::rustc_runs::Entity as RustcRuns;
 pub use super::silicon_runs::Entity as SiliconRuns;
 pub use super::viper_metrics::Entity as ViperMetrics;
 pub use super::viper_sources::Entity as ViperSources;
+pub use super::z3_queries::Entity as Z3Queries;
+pub use super::z3_query_logs::Entity as Z3QueryLogs;
+pub use super::z3_query_shapes::Entity as Z3QueryShapes;

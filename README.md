@@ -6,7 +6,7 @@ Benchmark suites (`suites`) for [Helium](https://github.com/viperproject/helium)
 
 - `suites/<suite>/<family>/<test>.vpr` – benchmark programs. `suites/README.md` says where each suite comes from and under which licence.
 - `generation/` – generators for the `scaling` suite (`scaling/gen_*.py`), and `subsample_suite.py`, which built `cratesTop100Split800` from `cratesTop100Split2000` (800 evenly spaced files, copied unchanged so their Silicon and rustc results are reused). CI benchmarks `cratesTop100Split800`; `cratesTop100Split2000` is deactivated, and its Helium runs stay under that suite name.
-- `db/schema.sql` – results schema (`db/bench_ci_role.sql` adds the restricted role CI connects as): `rust_metrics` and `viper_metrics` (metrics per file, keyed by the file's sha256), and `helium_runs`, `silicon_runs`, `rustc_runs` (one row per execution of that backend on a file, with backend-specific metric columns).
+- `db/schema.sql` – results schema (`db/bench_ci_role.sql` adds the restricted role CI connects as): `rust_metrics` and `viper_metrics` (metrics per file, keyed by the file's sha256), and `helium_runs`, `silicon_runs`, `rustc_runs` (one row per execution of that backend on a file, with backend-specific metric columns), and `z3_query_logs`, `z3_queries`, `z3_query_shapes` (the Z3 queries Helium asked on selected files, see [Z3 queries](#z3-queries)).
 - `runner/` – the benchmark runner (a single Rust crate). `runner/suite.example.json` describes every suite and family and how to run them (see [Suite configuration](#suite-configuration)).
   - `runner/src/db/` – database access: the SeaORM entities for `db/schema.sql` (`entities/`, generated), connecting (`connection.rs`, reads `DATABASE_URL`, defaulting to the compose Postgres), metric lookups (`queries.rs`), and the writes that insert or overwrite a row (`upserts.rs`).
   - `runner/src/file_analyzer/` – static metrics of `.rs` and `.vpr` files.
@@ -44,6 +44,8 @@ To keep existing results, change the existing database with an idempotent SQL sc
 ```bash
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U helium -d helium_bench < change.sql
 ```
+
+Such scripts are kept in `db/migrations/` (e.g. `004_z3_queries.sql`, which adds the Z3 query tables); each says in its header how to apply it.
 
 A change that adds `viper_metrics` / `rust_metrics` columns needs no backfill: the runner re-measures every file whose row has a NULL column on its next pass.
 
@@ -84,6 +86,7 @@ Relative paths are resolved against the folder of the config file (`runner/`). T
 | `helium.crate` | yes | Helium's crate; `verify` is rebuilt there with `cargo build --release` before measuring |
 | `helium.start_commit` | yes | first commit on Helium's `main` that CI benchmarks (full hash); `runner sync` keeps every main commit from it on |
 | `helium.target_dir` | yes | cargo target dir for that build, e.g. `<crate>/target`, or a folder outside the checkout to keep the build cache. Always passed as `--target-dir`, so a `CARGO_TARGET_DIR` in the environment does not redirect the build |
+| `helium.z3_log` | no (no logging) | which files get their Z3 queries logged, see [Z3 queries](#z3-queries): `{"min_z3_seconds": 1.0, "min_z3_share": 0.3, "min_share_z3_seconds": 0.1, "min_unknown": 25}` |
 | `suites_dir` | yes | folder with one subfolder per suite, e.g. `../suites` |
 | `repeat_runs` | yes | measured runs per benchmark (at least 1) |
 | `warmup_runs` | yes | untimed runs per benchmark before the measured ones (`0` for none) |
@@ -91,6 +94,31 @@ Relative paths are resolved against the folder of the config file (`runner/`). T
 | `suites` | yes | the benchmark suites, see below |
 
 Each suite has a `name` (its folder under `suites/`), `activated` (`false` skips the suite without removing it), and an optional `description` and `tags`. `families` is optional; without it the suite is flat. Each family has a `name` (its subfolder), an optional `description`, and optionally a `pattern`: a regex whose named groups, listed in `knobs`, extract knob values from the file name (e.g. `depth_d(?P<depth>\d+)` for `depth_d3`).
+
+### Z3 queries
+
+A Helium build with query logging (`SILVER_OXIDE_Z3_LOG`, Helium's `src/verify/z3/log.rs`) writes one JSON line per query its Z3 rung runs: where it came from (member, block, instruction, construct, obligation), Z3's verdict, its cost (time, `rlimit` used), and the query `[pc] |- goal` at three levels of abstraction (`l2`, `l3`, `l4`). With `helium.z3_log` set, the runner stores these lines for the files where Z3 matters, once per Helium build and file:
+
+1. Helium's warm-up run writes the log. The warm-up is untimed and happens anyway, so logging costs no extra run and never slows down a timed one.
+2. After the timed runs are stored, the runner reads them back for this build and file (`meta.stats.z3_timing`, medians over the iterations) and keeps the log if any criterion holds: Z3 took at least `min_z3_seconds` (build + solve + init); Z3 took at least `min_z3_share` of Helium's own time and at least `min_share_z3_seconds`; or Z3 answered `unknown` at least `min_unknown` times. Helium counts `unknown` per check, so a query that was unknown without the program's quantifiers and then retried with them counts once.
+3. A file without a warm-up log (`warmup_runs` is `0`, or its timed runs were stored by an earlier run) gets one extra untimed run that writes it.
+
+`z3_query_logs` has a row per logged file with the reasons it was picked and totals, `z3_queries` a row per query, and `z3_query_shapes` the query texts, each once (they are 1-2 kB, and consecutive builds ask mostly the same queries). A Helium build without query logging writes no lines: the first selected file that made Z3 calls but logged none turns logging off for the rest of the run, so such builds get no rows.
+
+On the latest complete build at the time of writing, the example thresholds pick about 310 of 4,840 files, with about 48,000 queries.
+
+Example query, the query shapes of one build that Z3 most often could not decide:
+
+```sql
+SELECT s.l4, count(*) AS queries, count(DISTINCT l.vpr_sha256) AS files,
+       count(*) FILTER (WHERE q.verdict = 'unknown') AS unknown,
+       sum(q.build_s + q.solve_s) AS z3_s, sum(q.rlimit_used) AS rlimit_used
+FROM z3_query_logs l
+JOIN z3_queries q ON q.log_id = l.id
+JOIN z3_query_shapes s USING (shape)
+WHERE l.backend_version = $commit AND NOT l.dirty
+GROUP BY s.l4 ORDER BY unknown DESC, z3_s DESC;
+```
 
 `runner/suite.ci.json` is the config of the CI benchmark machine: every suite, with that machine's fixed paths (`/opt/bench/...`) and the Helium checkout next to this repository's.
 

@@ -12,3 +12,6 @@ pub mod sea_orm_active_enums;
 pub mod silicon_runs;
 pub mod viper_metrics;
 pub mod viper_sources;
+pub mod z3_queries;
+pub mod z3_query_logs;
+pub mod z3_query_shapes;
