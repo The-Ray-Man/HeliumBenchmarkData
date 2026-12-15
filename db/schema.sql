@@ -365,12 +365,11 @@ CREATE TABLE rustc_runs (
 
 -- Z3 queries: what Helium's Z3 rung was asked, per Helium build and .vpr file.
 --
--- Not every file is logged. After a file's timed Helium runs, the runner looks
--- at their `z3_timing` stats and logs the file's queries with one extra,
--- untimed run (`SILVER_OXIDE_Z3_LOG`) when Z3 took long, took a large share of
--- Helium's time, or answered `unknown` (thresholds: `helium.z3_log` in the
--- suite config). The queries are the same in every iteration, so a file is
--- logged once per build: (backend_version, dirty, vpr_sha256).
+-- Helium's untimed warm-up run writes the query log (`SILVER_OXIDE_Z3_LOG`);
+-- after the file's timed runs, the runner stores it. Files without a warm-up
+-- run (or without Z3 queries) have no log. The queries are the same in every
+-- iteration, so a file is logged once per build: (backend_version, dirty,
+-- vpr_sha256).
 --
 -- z3_query_logs has one row per logged file, z3_queries one row per query,
 -- and z3_query_shapes the query texts (1-2 kB each), stored once however many
@@ -391,8 +390,8 @@ CREATE TABLE z3_query_logs (
     status              run_status    NOT NULL,    -- outcome of the logging run; TIMED_OUT keeps the lines written before the kill
     log_schema          INTEGER,                   -- the log lines' `schema`; NULL if no lines
 
-    -- why the file was picked, from its timed runs (medians over iterations)
-    reasons             VARCHAR[]     NOT NULL,    -- any of 'z3_time', 'z3_share', 'unknown'
+    -- the file's z3_timing, from its timed runs (medians over iterations)
+    reasons             VARCHAR[]     NOT NULL,    -- empty: every file is logged; older rows: which of 'z3_time', 'z3_share', 'unknown' selected it
     z3_s                DOUBLE PRECISION,          -- z3_timing build + solve + init
     self_s              DOUBLE PRECISION,          -- Helium's own total
     z3_calls            BIGINT,
