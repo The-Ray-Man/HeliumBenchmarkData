@@ -29,8 +29,6 @@ pub struct Helium {
     /// run of the same commit elsewhere (e.g. on a laptop) does not make CI
     /// skip a file.
     ci_owned_only: bool,
-    /// Warm-up runs write the Z3 query log ([`super::z3_log`]).
-    z3_log_in_warmup: bool,
 }
 
 impl Helium {
@@ -60,7 +58,7 @@ impl Helium {
         if dirty {
             warn!("Helium is built from uncommitted changes on top of {commit}");
         }
-        Ok(Helium { binary, id, commit, dirty, ci_owned_only: false, z3_log_in_warmup: false })
+        Ok(Helium { binary, id, commit, dirty, ci_owned_only: false })
     }
 
     /// CI mode: checks out `commit` (a full hash) in `config.crate_dir`,
@@ -88,17 +86,6 @@ impl Helium {
     /// Built from uncommitted changes on top of [`Helium::commit`].
     pub fn dirty(&self) -> bool {
         self.dirty
-    }
-
-    /// Whether warm-up runs write the Z3 query log to [`super::z3_log::path`].
-    pub fn set_z3_log_in_warmup(&mut self, on: bool) {
-        self.z3_log_in_warmup = on;
-    }
-
-    /// One untimed run that writes the Z3 query log to [`super::z3_log::path`],
-    /// for files whose warm-up did not (see [`super::z3_log`]).
-    pub fn run_with_z3_log(&mut self, input: &Path, ctx: &RunContext) -> std::io::Result<RawRun> {
-        self.run_logged(input, ctx, true)
     }
 
     /// `verify --json <input>`, with the Z3 query log written to a fresh
@@ -435,9 +422,9 @@ impl Executor for Helium {
         self.run_logged(input, ctx, false)
     }
 
+    /// Writes the Z3 query log (see [`super::z3_log`]).
     fn run_warmup(&mut self, input: &Path, ctx: &RunContext) -> std::io::Result<RawRun> {
-        let log = self.z3_log_in_warmup;
-        self.run_logged(input, ctx, log)
+        self.run_logged(input, ctx, true)
     }
 
     fn parse(&self, raw: &RawRun) -> Result<Outcome, ParseError> {

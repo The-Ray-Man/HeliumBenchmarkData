@@ -182,7 +182,7 @@ impl fmt::Display for RunStats {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} benchmarks, {} new timed runs, {} errors", self.benchmarks, self.runs, self.errors)?;
         if self.z3_logs > 0 {
-            write!(f, ", {} files' Z3 queries logged ({} needed an extra run)", self.z3_logs, self.z3_extra_runs)?;
+            write!(f, ", {} Z3 queries of {} files logged", self.z3_queries, self.z3_logs)?;
         }
         Ok(())
     }

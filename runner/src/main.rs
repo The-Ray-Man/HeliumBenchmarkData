@@ -3,7 +3,7 @@ use crate::db::sea_orm_active_enums::BenchRunStatus;
 use crate::executor::helium::{BenchRun, Helium};
 use crate::executor::rustc::Rustc;
 use crate::executor::silicon::{self, Silicon};
-use crate::executor::z3_log::{Logged, Z3Logger};
+use crate::executor::z3_log;
 use crate::executor::{measure, Executor, Measurement, RunContext};
 use crate::explorer::{Benchmark, Explorer};
 use crate::file_analyzer::record_benchmark;
@@ -127,10 +127,6 @@ async fn bench(args: BenchArgs) {
     }
     .expect("building Helium's `verify`");
     info!("Helium ready: {}", helium.id());
-    let mut z3_logger = config.helium.z3_log.clone().map(|c| {
-        info!("Logging Z3 queries of the files selected by {c:?}");
-        Z3Logger::new(c, &mut helium)
-    });
 
     info!("Setting up rustc");
     let mut rustc = Rustc::new(toolchain, vec![]).expect("finding rustc");
@@ -171,17 +167,15 @@ async fn bench(args: BenchArgs) {
                 }
 
                 let helium_runs = run_tool(&con, &mut helium, "Helium", &bench_run, &test_case, &ctx, &mut stats).await;
-                if let Some(z3) = &mut z3_logger {
-                    match z3.after_helium(&con, &mut helium, &bench_run, &test_case, &ctx, &helium_runs).await {
-                        Ok(Logged::Yes { extra_run, .. }) => {
-                            stats.z3_logs += 1;
-                            stats.z3_extra_runs += usize::from(extra_run);
-                        }
-                        Ok(Logged::No) => {}
-                        Err(err) => {
-                            error!("{test_case}: logging Z3 queries failed: {err}");
-                            stats.errors += 1;
-                        }
+                match z3_log::store_log(&con, &helium, &bench_run, &test_case, &ctx, &helium_runs).await {
+                    Ok(0) => {}
+                    Ok(n) => {
+                        stats.z3_logs += 1;
+                        stats.z3_queries += n;
+                    }
+                    Err(err) => {
+                        error!("{test_case}: storing Z3 queries failed: {err}");
+                        stats.errors += 1;
                     }
                 }
                 run_tool(&con, &mut rustc, "rustc", &bench_run, &test_case, &ctx, &mut stats).await;
@@ -240,8 +234,7 @@ struct RunStats {
     /// Timed runs stored, over all tools.
     runs: usize,
     errors: usize,
-    /// Files whose Z3 queries were stored, and how many of them needed a
-    /// run of their own (no warm-up log).
+    /// Files whose Z3 queries were stored, and the queries stored.
     z3_logs: usize,
-    z3_extra_runs: usize,
+    z3_queries: usize,
 }
