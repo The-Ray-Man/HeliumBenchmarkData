@@ -1,0 +1,3932 @@
+{
+  "uid": "helium-z3-queries",
+  "title": "Helium Z3 Queries",
+  "description": "The Z3 queries Helium asked on the files where Z3 matters (z3_query_logs, z3_queries): where they come from, which query shapes cost the most, and which Z3 never proves.",
+  "tags": [
+    "helium"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 42,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "links": [
+    {
+      "title": "Helium File Performance",
+      "type": "link",
+      "url": "/d/helium-file-perf",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Helium Z3 Performance",
+      "type": "link",
+      "url": "/d/helium-z3",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Helium Performance",
+      "type": "link",
+      "url": "/d/helium-performance",
+      "icon": "dashboard"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "version",
+        "label": "Helium version",
+        "description": "Versions with logged Z3 queries, newest first.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  SELECT backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END AS version, min(logged_at) AS first_log, count(*) AS files\n  FROM z3_query_logs GROUP BY 1\n),\ntg AS (\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n)\nSELECT version AS __value,\n       left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' · ' || to_char(first_log, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run')\n         || ' · ' || files || ' files' AS __text\nFROM v LEFT JOIN tg USING (version) ORDER BY first_log DESC",
+        "definition": "WITH v AS (\n  SELECT backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END AS version, min(logged_at) AS first_log, count(*) AS files\n  FROM z3_query_logs GROUP BY 1\n),\ntg AS (\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n)\nSELECT version AS __value,\n       left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n         || ' · ' || to_char(first_log, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run')\n         || ' · ' || files || ' files' AS __text\nFROM v LEFT JOIN tg USING (version) ORDER BY first_log DESC",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {}
+      },
+      {
+        "type": "query",
+        "name": "suite",
+        "label": "Suite",
+        "description": "Only files of these suites.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT DISTINCT b.suite FROM benchmarks b JOIN z3_query_logs l USING (vpr_sha256) ORDER BY 1",
+        "definition": "SELECT DISTINCT b.suite FROM benchmarks b JOIN z3_query_logs l USING (vpr_sha256) ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "type": "custom",
+        "name": "level",
+        "label": "Query shape",
+        "description": "How abstract a query's text is (Helium's src/verify/z3/log.rs). l4: program-specific names replaced by their role, cut off at depth 3 (coarsest). l3: the same, not cut off. l2: with the program's function and type names.",
+        "query": "l4 – roles to depth 3 : l4,l3 – roles : l3,l2 – names : l2",
+        "current": {
+          "text": "l4 – roles to depth 3",
+          "value": "l4"
+        },
+        "options": [],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "query",
+        "name": "obligation",
+        "label": "Obligation",
+        "description": "The proof obligation the section \"Selected obligation\" shows, most queries first. Also set by clicking an obligation in \"Queries by origin\".",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT q.obligation AS __value, q.obligation || ' · ' || count(*) || ' queries' AS __text\nFROM z3_query_logs l JOIN z3_queries q ON q.log_id = l.id WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring} GROUP BY 1 ORDER BY count(*) DESC",
+        "definition": "SELECT q.obligation AS __value, q.obligation || ' · ' || count(*) || ' queries' AS __text\nFROM z3_query_logs l JOIN z3_queries q ON q.log_id = l.id WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring} GROUP BY 1 ORDER BY count(*) DESC",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {}
+      },
+      {
+        "type": "query",
+        "name": "construct",
+        "label": "From construct",
+        "description": "Only the selected obligation's queries sent by these constructs (call, fold, exhale, body, ...).",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT DISTINCT q.construct FROM z3_query_logs l JOIN z3_queries q ON q.log_id = l.id WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n  AND q.obligation = ${obligation:sqlstring} ORDER BY 1",
+        "definition": "SELECT DISTINCT q.construct FROM z3_query_logs l JOIN z3_queries q ON q.log_id = l.id WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n  AND q.obligation = ${obligation:sqlstring} ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "shape",
+        "label": "Selected shape",
+        "description": "Set by clicking a shape in the shape tables (the md5 of its text at the selected level).",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "id": 1,
+      "title": "Overview · Helium ${version:text}",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Logged Z3 queries",
+      "description": "Over every file whose Z3 queries were logged for this version (in the selected suites). A file is logged when its timed runs show that Z3 took long, took a large share of Helium's time, or answered unknown often (README, \"Z3 queries\"). Not proved: sat or unknown. Z3 time: building and solving the queries in the logging run, which is slower than a timed run.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT (SELECT count(*) FROM l) AS \"Files\", count(*) AS \"Queries\",\n       count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       avg((verdict <> 'unsat')::int) AS \"Not proved\",\n       sum(secs) AS \"Z3 time\", sum(secs) FILTER (WHERE verdict <> 'unsat') AS \"Z3 time not proved\",\n       count(DISTINCT shape_key) AS \"Shapes\", sum(rlimit_used) AS \"rlimit used\"\nFROM q"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "decimals": 0,
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time not proved"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rlimit used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 3,
+      "title": "Why the files were logged",
+      "description": "Files per selection criterion; a file can meet several. z3_time: Z3 took long; z3_share: Z3 took a large share of Helium's time; unknown: Z3 answered unknown often.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 7,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT r AS \"Criterion\", count(*) AS \"Files\" FROM l, unnest(reasons) r GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "Criterion",
+        "orientation": "vertical",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xTickLabelRotation": 0,
+        "xTickLabelMaxLength": 40
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 4,
+      "title": "Z3 time by origin and answer",
+      "description": "Where Z3's time goes: the 15 origins (construct / obligation) with the most Z3 time, split by Z3's answer. Orange and red is time spent on queries Z3 did not prove.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 7,
+        "y": 5,
+        "w": 17,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT construct || ' / ' || obligation AS \"Origin\",\n       sum(secs) FILTER (WHERE verdict = 'unsat') AS \"unsat\",\n       sum(secs) FILTER (WHERE verdict = 'sat') AS \"sat\",\n       sum(secs) FILTER (WHERE verdict = 'unknown') AS \"unknown\"\nFROM q GROUP BY 1 ORDER BY sum(secs) DESC LIMIT 15"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          },
+          "noValue": "–",
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "Origin",
+        "orientation": "horizontal",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xTickLabelRotation": 0,
+        "xTickLabelMaxLength": 40
+      }
+    },
+    {
+      "type": "row",
+      "id": 5,
+      "title": "Where the queries come from",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 6,
+      "title": "Queries by origin",
+      "description": "Queries grouped by the kind of member, the construct (call, fold, exhale, body, ...) and the proof obligation that sent them. Click an obligation (or a construct) for its details below. Retried: failed without the program's quantifiers and was asked again with them. Needs quantifiers: was only asked with them.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT unit_kind AS \"Member kind\", construct AS \"Construct\", obligation AS \"Obligation\",\n       count(*) AS \"Queries\", count(DISTINCT vpr_sha256) AS \"Files\",\n       count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       avg((verdict <> 'unsat')::int) AS \"Not proved\",\n       count(*) FILTER (WHERE retried) AS \"Retried\", count(*) FILTER (WHERE needs_foralls) AS \"Needs quantifiers\",\n       sum(secs) AS \"Z3 time\", sum(secs) / nullif(sum(sum(secs)) OVER (), 0) AS \"Share of Z3 time\",\n       1000 * avg(secs) AS \"Mean time\", avg(rlimit_used) AS \"Mean rlimit used\"\nFROM q GROUP BY 1, 2, 3 ORDER BY \"Z3 time\" DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Member kind"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Construct"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Obligation"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Details of this obligation (every construct)",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&${suite:queryparam}&${shape:queryparam}&var-obligation=${__data.fields.Obligation}&var-construct=$__all"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Construct"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Details of this obligation, from this construct",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&${suite:queryparam}&${shape:queryparam}&var-obligation=${__data.fields.Obligation}&var-construct=${__data.fields.Construct}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean rlimit used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "id": 18,
+      "title": "Selected obligation: ${obligation} · from ${construct:text} (pick it at the top, or click one above)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 19,
+      "title": "Obligation",
+      "description": "The selected obligation's queries in the selected files, sent by the selected constructs. Share of Z3 time: of all logged queries' Z3 time. Unknown at rlimit: unknowns whose Z3 work reached the resource limit (the rest are Z3 giving up).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n),\nob AS (\n  -- the selected obligation's queries, from the selected constructs\n  SELECT * FROM q WHERE obligation = ${obligation:sqlstring} AND construct IN (${construct:sqlstring})\n)\nSELECT count(DISTINCT vpr_sha256) AS \"Files\", count(*) AS \"Queries\", count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       avg((verdict <> 'unsat')::int) AS \"Not proved\",\n       sum(secs) AS \"Z3 time\", sum(secs) / nullif((SELECT sum(secs) FROM q), 0) AS \"Share of Z3 time\",\n       sum(secs) FILTER (WHERE verdict <> 'unsat') AS \"Z3 time not proved\",\n       count(DISTINCT shape_key) AS \"Shapes\", count(*) FILTER (WHERE verdict = 'unknown' AND rlimit_used >= 0.99 * rlimit) AS \"Unknown at rlimit\"\nFROM ob"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "decimals": 0,
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time not proved"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "table",
+      "id": 20,
+      "title": "Constructs and members that reach it",
+      "description": "Which constructs, in which kinds of member, send the selected obligation to Z3.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 16,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n),\nob AS (\n  -- the selected obligation's queries, from the selected constructs\n  SELECT * FROM q WHERE obligation = ${obligation:sqlstring} AND construct IN (${construct:sqlstring})\n)\nSELECT construct AS \"Construct\", unit_kind AS \"Member kind\", count(*) AS \"Queries\",\n       count(DISTINCT vpr_sha256) AS \"Files\", count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       avg((verdict <> 'unsat')::int) AS \"Not proved\",\n       count(*) FILTER (WHERE retried) AS \"Retried\",\n       sum(secs) AS \"Z3 time\", 1000 * avg(secs) AS \"Mean time\"\nFROM ob GROUP BY 1, 2 ORDER BY \"Z3 time\" DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Construct"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Member kind"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 21,
+      "title": "How much of the rlimit its queries used",
+      "description": "The selected obligation's queries by the share of Z3's resource limit (rlimit) they used, split by answer. Unknowns far below 100 % are Z3 giving up, not running out of resources.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 30,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n),\nob AS (\n  -- the selected obligation's queries, from the selected constructs\n  SELECT * FROM q WHERE obligation = ${obligation:sqlstring} AND construct IN (${construct:sqlstring})\n)\nSELECT b AS \"rlimit used\", count(*) FILTER (WHERE verdict = 'unsat') AS \"unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"sat\", count(*) FILTER (WHERE verdict = 'unknown') AS \"unknown\"\nFROM (SELECT verdict, r,\n             CASE WHEN r IS NULL THEN 'n/a' WHEN r < 0.01 THEN '< 1 %' WHEN r < 0.1 THEN '1–10 %'\n                  WHEN r < 0.5 THEN '10–50 %' WHEN r < 0.99 THEN '50–99 %' ELSE '≥ 99 %' END AS b,\n             CASE WHEN r IS NULL THEN 6 WHEN r < 0.01 THEN 1 WHEN r < 0.1 THEN 2 WHEN r < 0.5 THEN 3 WHEN r < 0.99 THEN 4 ELSE 5 END AS o\n      FROM (SELECT verdict, rlimit_used::float8 / nullif(rlimit, 0) AS r FROM ob) x) y\nGROUP BY b, o ORDER BY o"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          },
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "rlimit used",
+        "orientation": "vertical",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xTickLabelRotation": 0,
+        "xTickLabelMaxLength": 40
+      }
+    },
+    {
+      "type": "table",
+      "id": 22,
+      "title": "Query shapes that reach it",
+      "description": "The shapes (at the selected level, variable \"Query shape\") of the selected obligation's queries, by Z3 time. Constructs: which constructs ask it. Other queries: queries of the same shape with another obligation or construct. Click a shape to list its queries further down (section \"Selected shape\").",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n),\nob AS (\n  -- the selected obligation's queries, from the selected constructs\n  SELECT * FROM q WHERE obligation = ${obligation:sqlstring} AND construct IN (${construct:sqlstring})\n)\n,\nelsewhere AS (\n  SELECT shape_key, count(*) AS n FROM q WHERE shape_key IN (SELECT shape_key FROM ob) GROUP BY 1\n)\nSELECT ob.shape_key AS key, shape_text AS \"Shape\", count(DISTINCT vpr_sha256) AS \"Files\", count(*) AS \"Queries\",\n       count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\", avg((verdict = 'unsat')::int) AS \"Proved\",\n       count(*) FILTER (WHERE verdict = 'unknown' AND rlimit_used >= 0.99 * rlimit) AS \"Unknown at rlimit\",\n       sum(secs) AS \"Z3 time\", 1000 * avg(solve_s) AS \"Mean solve\",\n       sum(secs) / nullif(sum(sum(secs)) OVER (), 0) AS \"Share of its Z3 time\",\n       string_agg(DISTINCT construct, ', ') AS \"Constructs\", min(e.n) - count(*) AS \"Other queries\"\nFROM ob LEFT JOIN elsewhere e USING (shape_key)\nWHERE ob.shape_key IS NOT NULL GROUP BY 1, 2 ORDER BY \"Z3 time\" DESC LIMIT 500"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "key"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 370
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean solve"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of its Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Constructs"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Other queries"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown at rlimit"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Every query of this shape",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&${suite:queryparam}&${obligation:queryparam}&${construct:queryparam}&var-shape=${__data.fields.key}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 23,
+      "title": "Files that ask it",
+      "description": "The selected files with queries of the selected obligation. Share of file's Z3 time: of the file's logged queries. File links to its Helium File Performance.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n),\nob AS (\n  -- the selected obligation's queries, from the selected constructs\n  SELECT * FROM q WHERE obligation = ${obligation:sqlstring} AND construct IN (${construct:sqlstring})\n)\n,\ntot AS (SELECT vpr_sha256, sum(secs) AS s FROM q GROUP BY 1)\nSELECT p.path AS \"File\", ob.vpr_sha256 AS file_key, count(*) AS \"Queries\", count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       avg((verdict <> 'unsat')::int) AS \"Not proved\", count(DISTINCT shape_key) AS \"Shapes\",\n       sum(secs) AS \"Z3 time\", sum(secs) / nullif(min(tot.s), 0) AS \"Share of file's Z3 time\"\nFROM ob LEFT JOIN p USING (vpr_sha256) LEFT JOIN tot USING (vpr_sha256)\nGROUP BY 1, 2 ORDER BY \"Z3 time\" DESC LIMIT 1000"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shapes"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "file_key"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 420
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of file's Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Helium File Performance",
+                    "url": "/d/helium-file-perf?var-file=${__data.fields.file_key}&var-version=${version}&var-level=${level}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "id": 7,
+      "title": "Query shapes",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 8,
+      "title": "Shapes by Z3 time",
+      "description": "Queries with the same text at the selected level (variable \"Query shape\") form a shape. A shape asked in many files is a pattern of Helium, not of one program. Click a shape to list its queries below.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 61,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT shape_key AS key, shape_text AS \"Shape\",\n       count(DISTINCT vpr_sha256) AS \"Files\", count(*) AS \"Queries\", count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       avg((verdict = 'unsat')::int) AS \"Proved\", sum(secs) AS \"Z3 time\", 1000 * avg(solve_s) AS \"Mean solve\",\n       mode() WITHIN GROUP (ORDER BY construct || ' / ' || obligation) AS \"Usual origin\",\n       sum(secs) / nullif(sum(sum(secs)) OVER (), 0) AS \"Share of Z3 time\"\nFROM q WHERE shape_key IS NOT NULL GROUP BY 1, 2 ORDER BY \"Z3 time\" DESC LIMIT 500"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "key"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 520
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean solve"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Every query of this shape",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&${suite:queryparam}&${obligation:queryparam}&${construct:queryparam}&var-shape=${__data.fields.key}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 9,
+      "title": "Never proved: queries worth not asking",
+      "description": "Shapes Z3 never proved (only sat or unknown), by the Z3 time they cost. Each such query is time spent for nothing: Helium could avoid asking it, or decide it another way. Hit rlimit: queries whose Z3 work reached the per-check resource limit (rlimit), so their unknown likely comes from the limit rather than from Z3 giving up.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 73,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT shape_key AS key, shape_text AS \"Shape\",\n       count(DISTINCT vpr_sha256) AS \"Files\", count(*) AS \"Queries\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\", count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       count(*) FILTER (WHERE rlimit_used >= 0.99 * rlimit) AS \"Hit rlimit\", sum(secs) AS \"Z3 time\", 1000 * avg(solve_s) AS \"Mean solve\",\n       mode() WITHIN GROUP (ORDER BY construct || ' / ' || obligation) AS \"Usual origin\",\n       sum(secs) / nullif(sum(sum(secs)) OVER (), 0) AS \"Share of time not proved\"\nFROM q WHERE shape_key IS NOT NULL\nGROUP BY 1, 2 HAVING count(*) FILTER (WHERE verdict = 'unsat') = 0\nORDER BY \"Z3 time\" DESC LIMIT 200"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "key"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 520
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean solve"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Every query of this shape",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&${suite:queryparam}&${obligation:queryparam}&${construct:queryparam}&var-shape=${__data.fields.key}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of time not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "id": 10,
+      "title": "Selected shape (click a shape above)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 83,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 11,
+      "title": "Shape",
+      "description": "The selected shape at the selected level, and its queries in the selected files.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 84,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\nsel AS (SELECT * FROM q WHERE shape_key = ${shape:sqlstring}),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT min(shape_text) AS \"Shape\", count(DISTINCT vpr_sha256) AS \"Files\", count(*) AS \"Queries\",\n       count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\", sum(secs) AS \"Z3 time\"\nFROM sel HAVING count(*) > 0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 1100
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": 12,
+      "title": "Queries of the selected shape",
+      "description": "Every query of the selected shape, most expensive first (at most 500). The query column is the full text with the program's names (l2). File links to its Helium File Performance.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 89,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\nsel AS (SELECT * FROM q WHERE shape_key = ${shape:sqlstring}),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT p.path AS \"File\", sel.vpr_sha256 AS file_key, unit AS \"Member\", block AS \"Block\",\n       inst AS \"Instruction\", construct AS \"Construct\", obligation AS \"Obligation\", verdict AS \"Verdict\",\n       retried AS \"Retried\", needs_foralls AS \"Needs quantifiers\",\n       1000 * build_s AS \"Build\", 1000 * solve_s AS \"Solve\", rlimit_used AS \"rlimit used\", pc_lits AS \"Path condition literals\",\n       s.l2 AS \"Query (l2)\"\nFROM sel LEFT JOIN z3_query_shapes s ON s.shape = sel.shape LEFT JOIN p USING (vpr_sha256)\nORDER BY secs DESC LIMIT 500"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "unsat": {
+                        "color": "#2bb3a3",
+                        "index": 0,
+                        "text": "unsat"
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "sat": {
+                        "color": "#f2495c",
+                        "index": 1,
+                        "text": "sat"
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "unknown": {
+                        "color": "#ff9830",
+                        "index": 2,
+                        "text": "unknown"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "file_key"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Instruction"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Build"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Solve"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rlimit used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Helium File Performance",
+                    "url": "/d/helium-file-perf?var-file=${__data.fields.file_key}&var-version=${version}&var-level=${level}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Obligation"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Details of this obligation",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&${suite:queryparam}&${shape:queryparam}&var-obligation=${__data.fields.Obligation}&var-construct=$__all"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Query (l2)"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 700
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 13,
+      "title": "Files",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 101,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 14,
+      "title": "Logged files",
+      "description": "Every file whose queries were logged for this version. Reasons: which criteria selected it. Z3 time and Helium time: medians of the timed runs that decided the selection. File links to its Helium File Performance, with the queries.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 102,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT p.path AS \"File\", l.vpr_sha256 AS file_key, array_to_string(l.reasons, ', ') AS \"Reasons\",\n       l.status::text AS \"Outcome\", l.queries AS \"Queries\", l.unsat AS \"Unsat\", l.sat AS \"Sat\", l.unknown AS \"Unknown\",\n       l.unknown::float8 / nullif(l.queries, 0) AS \"Unknown share\",\n       l.z3_s AS \"Z3 time\", l.self_s AS \"Helium time\", l.z3_s / nullif(l.self_s, 0) AS \"Z3 share\",\n       (SELECT count(DISTINCT shape_key) FROM q WHERE q.log_id = l.id) AS \"Shapes\"\nFROM l LEFT JOIN p USING (vpr_sha256) ORDER BY l.z3_s DESC NULLS LAST LIMIT 1000"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "file_key"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 360
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reasons"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outcome"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Helium time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Helium File Performance",
+                    "url": "/d/helium-file-perf?var-file=${__data.fields.file_key}&var-version=${version}&var-level=${level}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "id": 15,
+      "title": "Cost and limits",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 114,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "barchart",
+      "id": 16,
+      "title": "How much of the rlimit each query used",
+      "description": "Queries by the share of Z3's per-check resource limit (rlimit) they used, split by answer. An unknown well below 100 % is Z3 giving up (e.g. incomplete quantifier instantiation), not running out of resources. rlimit used is all of Z3's work on the query (both checks of a retried one, and asserting its facts), so it can pass 100 %.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 115,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT b AS \"rlimit used\", count(*) FILTER (WHERE verdict = 'unsat') AS \"unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"sat\", count(*) FILTER (WHERE verdict = 'unknown') AS \"unknown\"\nFROM (SELECT verdict, r,\n             CASE WHEN r IS NULL THEN 'n/a' WHEN r < 0.01 THEN '< 1 %' WHEN r < 0.1 THEN '1–10 %'\n                  WHEN r < 0.5 THEN '10–50 %' WHEN r < 0.99 THEN '50–99 %' ELSE '≥ 99 %' END AS b,\n             CASE WHEN r IS NULL THEN 6 WHEN r < 0.01 THEN 1 WHEN r < 0.1 THEN 2 WHEN r < 0.5 THEN 3 WHEN r < 0.99 THEN 4 ELSE 5 END AS o\n      FROM (SELECT verdict, rlimit_used::float8 / nullif(rlimit, 0) AS r FROM q) x) y\nGROUP BY b, o ORDER BY o"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          },
+          "noValue": "–"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "rlimit used",
+        "orientation": "vertical",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xTickLabelRotation": 0,
+        "xTickLabelMaxLength": 40
+      }
+    },
+    {
+      "type": "table",
+      "id": 17,
+      "title": "Asking with and without the program's quantifiers",
+      "description": "Helium first asks without the program's quantifiers and, if that fails, again with them, unless the goal needs them anyway. Did the retry pay off?",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 115,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- the files whose queries were logged for this version, in the selected suites\n  SELECT * FROM z3_query_logs l\n  WHERE backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND EXISTS (SELECT 1 FROM benchmarks b WHERE b.vpr_sha256 = l.vpr_sha256 AND b.suite IN (${suite:sqlstring}))\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n),\np AS (\n  SELECT vpr_sha256, min(suite || '/' || coalesce(family || '/', '') || test) AS path\n  FROM benchmarks WHERE vpr_sha256 IN (SELECT vpr_sha256 FROM l) GROUP BY 1\n)\nSELECT CASE WHEN needs_foralls THEN 'only with quantifiers'\n            WHEN retried THEN 'without, then again with quantifiers'\n            ELSE 'without quantifiers (no retry)' END AS \"How asked\",\n       count(*) AS \"Queries\", count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       sum(secs) AS \"Z3 time\", 1000 * avg(secs) AS \"Mean time\"\nFROM q GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "How asked"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 280
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ]
+}

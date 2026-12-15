@@ -1,7 +1,7 @@
 {
   "uid": "helium-file-perf",
   "title": "Helium File Performance",
-  "description": "Where one Helium version spent its time on one file: phases, verifier activities, members, rewrite rules and Z3.",
+  "description": "Where one Helium version spent its time on one file: phases, verifier activities, members, rewrite rules and Z3, and the logged Z3 queries.",
   "tags": [
     "helium"
   ],
@@ -24,10 +24,22 @@
       "icon": "dashboard"
     },
     {
+      "title": "Helium E-Graph",
+      "type": "link",
+      "url": "/d/helium-rules",
+      "icon": "dashboard"
+    },
+    {
       "title": "Verdicts of this file (Helium File)",
       "type": "link",
       "icon": "dashboard",
       "url": "/d/helium-file/helium-file?var-file=${file}&var-version=${version}&var-base=${version}"
+    },
+    {
+      "title": "Helium Z3 Queries",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}"
     }
   ],
   "templating": {
@@ -67,6 +79,20 @@
         "sort": 0,
         "options": [],
         "current": {}
+      },
+      {
+        "type": "custom",
+        "name": "level",
+        "label": "Query shape",
+        "description": "How abstract a query's text is (Helium's src/verify/z3/log.rs). l4: program-specific names replaced by their role, cut off at depth 3 (coarsest). l3: the same, not cut off. l2: with the program's function and type names.",
+        "query": "l4 – roles to depth 3 : l4,l3 – roles : l3,l2 – names : l2",
+        "current": {
+          "text": "l4 – roles to depth 3",
+          "value": "l4"
+        },
+        "options": [],
+        "multi": false,
+        "includeAll": false
       },
       {
         "type": "query",
@@ -285,7 +311,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\ns AS (\n  -- Silicon per file: latest verdict (one it decided, if any) and median wall time of that run\n  SELECT DISTINCT ON (vpr_sha256) vpr_sha256, status, wall FROM (\n    SELECT run_id, vpr_sha256, max(started_at) AS started, max(status) AS status,\n           percentile_cont(0.5) WITHIN GROUP (ORDER BY wall_s) AS wall\n    FROM silicon_runs WHERE status <> 'SKIPPED' AND vpr_sha256 IN (SELECT vpr_sha256 FROM f) GROUP BY 1, 2) q\n  ORDER BY vpr_sha256, status IN ('VERIFIED', 'FAILED') DESC, started DESC\n),\nfs AS (\n  SELECT f.*, s.wall AS s_wall,\n         -- speedup as on Helium Performance: only where both reach the same verdict (this file: always)\n         CASE WHEN (f.status = s.status AND f.status IN ('VERIFIED', 'FAILED') OR f.vpr_sha256 = ${file:sqlstring})\n                   AND f.wall > 0 AND s.wall > 0 THEN s.wall / f.wall END AS speedup\n  FROM f LEFT JOIN s USING (vpr_sha256)\n),\nx AS (SELECT fs.vpr_sha256, x.o, x.label, nullif(x.val, 'NaN') AS val FROM fs CROSS JOIN LATERAL (VALUES\n  (1, 'Helium time (s)', wall), (2, 'Silicon time (s)', s_wall), (3, 'Speedup over Silicon', speedup),\n  (4, 'Helium verify (s)', verify), (5, 'Helium peak memory (MB)', rss),\n  (6, 'Z3 queries', z_calls), (7, 'Z3 time per query (ms)', 1000 * (coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)) / nullif(z_calls, 0)),\n  (8, 'Z3 unknown answers', z_unknown)\n) x(o, label, val)),\nme AS (SELECT o, label, val FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Measure\", me.val AS \"This file\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.val) AS \"Suite median\",\n       avg(x.val) AS \"Suite mean\",\n       me.val / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.val), 0) AS \"× median\",\n       avg((x.val < me.val)::int) FILTER (WHERE x.val IS NOT NULL) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.val ORDER BY me.o\n"
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\ns AS (\n  -- Silicon per file: latest verdict (one it decided, if any) and median wall time of that run\n  SELECT DISTINCT ON (vpr_sha256) vpr_sha256, status, wall FROM (\n    SELECT run_id, vpr_sha256, max(started_at) AS started, max(status) AS status,\n           percentile_cont(0.5) WITHIN GROUP (ORDER BY wall_s) AS wall\n    FROM silicon_runs WHERE status <> 'SKIPPED' AND vpr_sha256 IN (SELECT vpr_sha256 FROM f) GROUP BY 1, 2) q\n  ORDER BY vpr_sha256, status IN ('VERIFIED', 'FAILED') DESC, started DESC\n),\nfs AS (\n  SELECT f.*, s.wall AS s_wall,\n         -- speedup as on Helium Performance: only where both reach the same verdict (this file: always)\n         CASE WHEN (f.status = s.status AND f.status IN ('VERIFIED', 'FAILED') OR f.vpr_sha256 = ${file:sqlstring})\n                   AND f.wall > 0 AND s.wall > 0 THEN s.wall / f.wall END AS speedup\n  FROM f LEFT JOIN s USING (vpr_sha256)\n),\nx AS (SELECT fs.vpr_sha256, x.o, x.label, nullif(x.val, 'NaN') AS val FROM fs CROSS JOIN LATERAL (VALUES\n  (1, 'Helium time (s)', wall), (2, 'Silicon time (s)', s_wall), (3, 'Speedup over Silicon', speedup),\n  (4, 'Helium verify (s)', verify), (5, 'Helium peak memory (MB)', rss),\n  (6, 'Z3 queries', z_calls), (7, 'Z3 time per query (ms)', 1000 * (coalesce(z_build, 0) + coalesce(z_solve, 0)) / nullif(z_calls, 0)),\n  (8, 'Z3 unknown answers', z_unknown)\n) x(o, label, val)),\nme AS (SELECT o, label, val FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Measure\", me.val AS \"This file\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.val) AS \"Suite median\",\n       avg(x.val) AS \"Suite mean\",\n       me.val / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.val), 0) AS \"× median\",\n       avg((x.val < me.val)::int) FILTER (WHERE x.val IS NOT NULL) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.val ORDER BY me.o\n"
         }
       ],
       "fieldConfig": {
@@ -411,7 +437,7 @@
       "type": "table",
       "id": 4,
       "title": "Where Helium's time went",
-      "description": "Seconds: mean over this version's runs of the file. The phases add up to Helium's wall time ('Startup and other': process start and I/O); the 'Verify ›' rows split the verify phase into everything Helium times: e-graph rule search, application and rebuilding (all saturations), cloning scratch graphs and Z3. 'Not timed by Helium': the rest of the verify phase. Share: of this file's Helium wall time. Suite median / mean: over every file of the same suite that this Helium version ran (means over each file's runs). × median: this file / the suite median. Percentile in suite: share of the suite's files with a lower value.",
+      "description": "Seconds: mean over this version's runs of the file. The phases add up to Helium's wall time ('Startup and other': process start and I/O); the 'Verify ›' rows split the verify phase into everything Helium times: e-graph rule search, application and rebuilding (all saturations); other e-graph work (cloning and dropping probe graphs and seeding the ground graph with the axioms, timed from Helium f605d278 on, and egg's own bookkeeping); cloning scratch graphs; and Z3 (building the query without the facts asserted while building it, asserting, solving). 'Not timed by Helium': the rest of the verify phase. Share: of this file's Helium wall time. Suite median / mean: over every file of the same suite that this Helium version ran (means over each file's runs). × median: this file / the suite median. Percentile in suite: share of the suite's files with a lower value.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "helium-postgres"
@@ -432,7 +458,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\nx AS (SELECT f.vpr_sha256, x.o, x.label, nullif(x.secs, 'NaN') AS secs FROM f CROSS JOIN LATERAL (VALUES\n  (0, 'Helium wall time', wall),\n  (1, 'Startup and other', greatest(wall - (coalesce(parse, 0) + coalesce(macros, 0) + coalesce(idents, 0) + coalesce(disambiguate, 0) + coalesce(globals, 0) + coalesce(typecheck, 0) + coalesce(analysis, 0) + coalesce(translate, 0) + coalesce(verify, 0)), 0)),\n  (2, 'Parse', parse), (3, 'Macros', macros), (4, 'Identifiers', idents), (5, 'Disambiguate', disambiguate),\n  (6, 'Globals', globals), (7, 'Type check', typecheck), (8, 'Analyze', analysis), (9, 'Translate', translate),\n  (10, 'Verify', verify),\n  (11, 'Verify › rule search', search),\n  (12, 'Verify › rule application', apply),\n  (13, 'Verify › e-graph rebuilding', rebuild),\n  (14, 'Verify › cloning scratch graphs', sclone),\n  (15, 'Verify › Z3 init', z_init),\n  (16, 'Verify › Z3 build query', z_build),\n  (17, 'Verify › Z3 assert', z_assert),\n  (18, 'Verify › Z3 solve', z_solve),\n  (19, 'Verify › not timed by Helium', greatest(verify - coalesce(search, 0) - coalesce(apply, 0) - coalesce(rebuild, 0) - coalesce(sclone, 0) - (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)), 0))\n) x(o, label, secs)),\nme AS (SELECT o, label, secs FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Where\", me.secs AS \"Seconds\",\n       me.secs / nullif((SELECT secs FROM me WHERE o = 0), 0) AS \"Share\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs) AS \"Suite median\",\n       avg(x.secs) AS \"Suite mean\",\n       me.secs / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs), 0) AS \"× median\",\n       avg((x.secs < me.secs)::int) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.secs ORDER BY me.o\n"
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\nx AS (SELECT f.vpr_sha256, x.o, x.label, nullif(x.secs, 'NaN') AS secs FROM f CROSS JOIN LATERAL (VALUES\n  (0, 'Helium wall time', wall),\n  (1, 'Startup and other', greatest(wall - (coalesce(parse, 0) + coalesce(macros, 0) + coalesce(idents, 0) + coalesce(disambiguate, 0) + coalesce(globals, 0) + coalesce(typecheck, 0) + coalesce(analysis, 0) + coalesce(translate, 0) + coalesce(verify, 0)), 0)),\n  (2, 'Parse', parse), (3, 'Macros', macros), (4, 'Identifiers', idents), (5, 'Disambiguate', disambiguate),\n  (6, 'Globals', globals), (7, 'Type check', typecheck), (8, 'Analyze', analysis), (9, 'Translate', translate),\n  (10, 'Verify', verify),\n  (11, 'Verify › rule search', search),\n  (12, 'Verify › rule application', apply),\n  (13, 'Verify › e-graph rebuilding', rebuild),\n  (14, 'Verify › other e-graph work', greatest(coalesce(ground, 0) + coalesce(scratch, 0) + coalesce(probe, 0) - coalesce(search, 0) - coalesce(apply, 0) - coalesce(rebuild, 0), 0)),\n  (15, 'Verify › cloning scratch graphs', sclone),\n  (16, 'Verify › Z3 init', z_init),\n  (17, 'Verify › Z3 build query', greatest(coalesce(z_build, 0) - coalesce(z_assert, 0), 0)),\n  (18, 'Verify › Z3 assert', z_assert),\n  (19, 'Verify › Z3 solve', z_solve),\n  (20, 'Verify › not timed by Helium', greatest(verify - coalesce(ground, 0) - coalesce(scratch, 0) - coalesce(probe, 0) - coalesce(sclone, 0) - (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_solve, 0)), 0))\n) x(o, label, secs)),\nme AS (SELECT o, label, secs FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Where\", me.secs AS \"Seconds\",\n       me.secs / nullif((SELECT secs FROM me WHERE o = 0), 0) AS \"Share\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs) AS \"Suite median\",\n       avg(x.secs) AS \"Suite mean\",\n       me.secs / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs), 0) AS \"× median\",\n       avg((x.secs < me.secs)::int) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.secs ORDER BY me.o\n"
         }
       ],
       "fieldConfig": {
@@ -613,7 +639,7 @@
       "type": "table",
       "id": 5,
       "title": "Verify phase by graph kind",
-      "description": "The verify phase split by the graph the e-graph work happened on, plus Z3, which runs outside the e-graph. Share: of this file's verify phase. Suite median / mean: over every file of the same suite that this Helium version ran (means over each file's runs). × median: this file / the suite median. Percentile in suite: share of the suite's files with a lower value.",
+      "description": "The verify phase split by the graph the e-graph work happened on, plus Z3, which runs outside the e-graph. From Helium f605d278 on, Ground graph includes seeding it with the axioms and Probes include cloning and dropping the probe graphs; earlier versions count both as not timed. Share: of this file's verify phase. Suite median / mean: over every file of the same suite that this Helium version ran (means over each file's runs). × median: this file / the suite median. Percentile in suite: share of the suite's files with a lower value.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "helium-postgres"
@@ -634,7 +660,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\nx AS (SELECT f.vpr_sha256, x.o, x.label, nullif(x.secs, 'NaN') AS secs FROM f CROSS JOIN LATERAL (VALUES\n  (0, 'Verify phase', verify),\n  (1, 'Ground graph', ground), (2, 'Scratch graphs', scratch), (3, 'Probes', probe), (4, 'Cloning scratch graphs', sclone),\n  (5, 'Z3 (outside the e-graph)', coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)),\n  (6, 'Not timed by Helium', greatest(verify - coalesce(ground, 0) - coalesce(scratch, 0) - coalesce(probe, 0) - coalesce(sclone, 0) - (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)), 0))\n) x(o, label, secs)),\nme AS (SELECT o, label, secs FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Where\", me.secs AS \"Seconds\",\n       me.secs / nullif((SELECT secs FROM me WHERE o = 0), 0) AS \"Share\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs) AS \"Suite median\",\n       avg(x.secs) AS \"Suite mean\",\n       me.secs / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs), 0) AS \"× median\",\n       avg((x.secs < me.secs)::int) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.secs ORDER BY me.o\n"
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, f AS (\n  SELECT vpr_sha256, avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status\n  FROM helium_runs\n  WHERE suite = (SELECT suite FROM a) AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n  GROUP BY vpr_sha256\n),\nx AS (SELECT f.vpr_sha256, x.o, x.label, nullif(x.secs, 'NaN') AS secs FROM f CROSS JOIN LATERAL (VALUES\n  (0, 'Verify phase', verify),\n  (1, 'Ground graph', ground), (2, 'Scratch graphs', scratch), (3, 'Probes', probe), (4, 'Cloning scratch graphs', sclone),\n  (5, 'Z3 (outside the e-graph)', coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_solve, 0)),\n  (6, 'Not timed by Helium', greatest(verify - coalesce(ground, 0) - coalesce(scratch, 0) - coalesce(probe, 0) - coalesce(sclone, 0) - (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_solve, 0)), 0))\n) x(o, label, secs)),\nme AS (SELECT o, label, secs FROM x WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.label AS \"Where\", me.secs AS \"Seconds\",\n       me.secs / nullif((SELECT secs FROM me WHERE o = 0), 0) AS \"Share\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs) AS \"Suite median\",\n       avg(x.secs) AS \"Suite mean\",\n       me.secs / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY x.secs), 0) AS \"× median\",\n       avg((x.secs < me.secs)::int) AS \"Percentile in suite\"\nFROM me JOIN x USING (o, label)\nGROUP BY me.o, me.label, me.secs ORDER BY me.o\n"
         }
       ],
       "fieldConfig": {
@@ -836,7 +862,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\nSELECT suite || '/' || coalesce(family || '/', '') || test AS \"Test\", iteration AS \"Iteration\", run_id AS \"Run\", status::text AS \"Verdict\",\n       wall_s AS \"Wall (s)\", self_s AS \"Helium self (s)\", verify_s AS \"Verify (s)\",\n       (meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8 AS \"Z3 (s)\",\n       peak_rss_mb AS \"Peak memory (MB)\", message AS \"Message\"\nFROM r ORDER BY 1, started_at, iteration\n"
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\nSELECT suite || '/' || coalesce(family || '/', '') || test AS \"Test\", iteration AS \"Iteration\", run_id AS \"Run\", status::text AS \"Verdict\",\n       wall_s AS \"Wall (s)\", self_s AS \"Helium self (s)\", verify_s AS \"Verify (s)\",\n       (meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8 AS \"Z3 (s)\",\n       peak_rss_mb AS \"Peak memory (MB)\", message AS \"Message\"\nFROM r ORDER BY 1, started_at, iteration\n"
         }
       ],
       "fieldConfig": {
@@ -1417,7 +1443,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\nSELECT z_calls AS \"Queries\", z_unsat AS \"Unsat\", z_sat AS \"Sat\", z_unknown AS \"Unknown\", z_retries AS \"Retries\",\n       z_facts / nullif(z_calls, 0) AS \"Facts per query\",\n       1000 * (coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)) / nullif(z_calls, 0) AS \"Time per query\",\n       1000 * z_solve / nullif(z_calls, 0) AS \"Solve per query\",\n       coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0) AS \"Z3 total\",\n       (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_assert, 0) + coalesce(z_solve, 0)) / nullif(verify, 0) AS \"Share of verify\"\nFROM a\n"
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\nSELECT z_calls AS \"Queries\", z_unsat AS \"Unsat\", z_sat AS \"Sat\", z_unknown AS \"Unknown\", z_retries AS \"Retries\",\n       z_facts / nullif(z_calls, 0) AS \"Facts per query\",\n       1000 * (coalesce(z_build, 0) + coalesce(z_solve, 0)) / nullif(z_calls, 0) AS \"Time per query\",\n       1000 * z_solve / nullif(z_calls, 0) AS \"Solve per query\",\n       coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_solve, 0) AS \"Z3 total\",\n       (coalesce(z_init, 0) + coalesce(z_build, 0) + coalesce(z_solve, 0)) / nullif(verify, 0) AS \"Share of verify\"\nFROM a\n"
         }
       ],
       "fieldConfig": {
@@ -1552,13 +1578,808 @@
       }
     },
     {
+      "type": "stat",
+      "id": 17,
+      "title": "Logged Z3 queries",
+      "description": "The queries logged for this file and version (z3_query_logs). Only files where Z3 took long, took a large share of Helium's time or answered unknown often are logged. Z3 time: building and solving in the logging run.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- this file's logged queries for this version (none if it was not selected)\n  SELECT * FROM z3_query_logs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n)\nSELECT array_to_string(min(l.reasons), ', ') AS \"Logged because\", count(q.seq) AS \"Queries\",\n       count(q.seq) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(q.seq) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(q.seq) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       sum(secs) AS \"Z3 time\", sum(secs) FILTER (WHERE verdict <> 'unsat') AS \"Z3 time not proved\",\n       count(DISTINCT shape_key) AS \"Shapes\", sum(rlimit_used) AS \"rlimit used\"\nFROM l LEFT JOIN q ON q.log_id = l.id GROUP BY l.id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2bb3a3"
+          },
+          "decimals": 0,
+          "noValue": "not logged for this version"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time not proved"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time not proved"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rlimit used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Logged because"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "titleSize": 12,
+          "valueSize": 24
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": 18,
+      "title": "Logged queries by origin",
+      "description": "This file's logged queries by member, construct and proof obligation.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 76,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- this file's logged queries for this version (none if it was not selected)\n  SELECT * FROM z3_query_logs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n)\nSELECT unit AS \"Member\", construct AS \"Construct\", obligation AS \"Obligation\", count(*) AS \"Queries\",\n       count(*) FILTER (WHERE verdict = 'unsat') AS \"Unsat\",\n       count(*) FILTER (WHERE verdict = 'sat') AS \"Sat\",\n       count(*) FILTER (WHERE verdict = 'unknown') AS \"Unknown\",\n       count(*) FILTER (WHERE retried) AS \"Retried\",\n       sum(secs) AS \"Z3 time\", sum(secs) / nullif(sum(sum(secs)) OVER (), 0) AS \"Share of Z3 time\"\nFROM q GROUP BY 1, 2, 3 ORDER BY \"Z3 time\" DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unsat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#2bb3a3"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sat"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#f2495c"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Member"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Obligation"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "This obligation in every file (Helium Z3 Queries)",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&var-obligation=${__data.fields.Obligation}&var-construct=$__all"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 19,
+      "title": "Logged query shapes",
+      "description": "This file's queries grouped by their text at the selected level (variable \"Query shape\"). Not proved: sat or unknown. Files: how many logged files of this version ask the same shape; a shape asked in many files is a pattern of Helium, not of this program. Click a shape for its queries in every file (Helium Z3 Queries).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 76,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- this file's logged queries for this version (none if it was not selected)\n  SELECT * FROM z3_query_logs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n)\n,\neverywhere AS (\n  SELECT md5(s.${level}) AS key, count(DISTINCT l2.vpr_sha256) AS files\n  FROM z3_query_logs l2 JOIN z3_queries q2 ON q2.log_id = l2.id JOIN z3_query_shapes s ON s.shape = q2.shape\n  WHERE l2.backend_version || CASE WHEN l2.dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n    AND md5(s.${level}) IN (SELECT shape_key FROM q)\n  GROUP BY 1\n)\nSELECT shape_key AS key, shape_text AS \"Shape\", count(*) AS \"Queries\",\n       count(*) FILTER (WHERE verdict <> 'unsat') AS \"Not proved\",\n       sum(secs) AS \"Z3 time\", min(e.files) AS \"Files\"\nFROM q LEFT JOIN everywhere e ON e.key = q.shape_key\nWHERE shape_key IS NOT NULL GROUP BY 1, 2 ORDER BY \"Z3 time\" DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not proved"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "#8e8e8e"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#ff9830"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "key"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 420
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z3 time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shape"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "This shape in every file (Helium Z3 Queries)",
+                    "url": "/d/helium-z3-queries?var-version=${version}&var-level=${level}&var-shape=${__data.fields.key}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Z3 time",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 20,
+      "title": "Every logged query",
+      "description": "Every logged query of this file in the order Helium asked it. Build / Solve: Z3 time in the logging run. Path condition literals: assumptions the query adds. Filter the columns with the funnel icons.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 86,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH l AS (\n  -- this file's logged queries for this version (none if it was not selected)\n  SELECT * FROM z3_query_logs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN dirty THEN '+dirty' ELSE '' END = ${version:sqlstring}\n),\nq AS (\n  -- their queries; shape_text: the query at the selected level of abstraction\n  SELECT q.*, l.vpr_sha256, s.${level} AS shape_text, md5(s.${level}) AS shape_key,\n         coalesce(q.build_s, 0) + coalesce(q.solve_s, 0) AS secs\n  FROM l JOIN z3_queries q ON q.log_id = l.id LEFT JOIN z3_query_shapes s ON s.shape = q.shape\n)\nSELECT seq AS \"#\", unit AS \"Member\", block AS \"Block\", inst AS \"Instruction\", construct AS \"Construct\",\n       obligation AS \"Obligation\", verdict AS \"Verdict\", retried AS \"Retried\", needs_foralls AS \"Needs quantifiers\",\n       1000 * build_s AS \"Build\", 1000 * solve_s AS \"Solve\", rlimit_used AS \"rlimit used\",\n       pc_lits AS \"Path condition literals\", shape_text AS \"Shape\"\nFROM q ORDER BY seq"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "noValue": "–",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(#|Files|Queries|Unsat|Sat|Unknown|Not proved|Retried|Needs quantifiers|Hit rlimit|Block|Path condition literals)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "unsat": {
+                        "color": "#2bb3a3",
+                        "index": 0,
+                        "text": "unsat"
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "sat": {
+                        "color": "#f2495c",
+                        "index": 1,
+                        "text": "sat"
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "unknown": {
+                        "color": "#ff9830",
+                        "index": 2,
+                        "text": "unknown"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "#"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Member"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Instruction"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Build"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Solve"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rlimit used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
       "type": "row",
       "id": 14,
       "title": "Compared with the rest of the suite",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 72,
+        "y": 98,
         "w": 24,
         "h": 1
       },
@@ -1575,7 +2396,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 73,
+        "y": 99,
         "w": 12,
         "h": 18
       },
@@ -1589,7 +2410,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, c AS (\n  -- per file of the same suite and version: the mean of each counter over its runs\n  SELECT hr.vpr_sha256, x.o, x.name, avg(x.val) AS val\n  FROM helium_runs hr CROSS JOIN LATERAL (VALUES\n    (0, 'Wall time (s)', (wall_s)::float8),\n    (1, 'Verify (s)', (verify_s)::float8),\n    (2, 'Peak memory (MB)', (peak_rss_mb)::float8),\n    (3, 'Saturations', (saturations)::float8),\n    (4, 'Saturation iterations', (sat_iterations)::float8),\n    (5, 'Reduces', (reduces)::float8),\n    (6, 'Rule applications', (rule_applications)::float8),\n    (7, 'Instantiations processed', (insts_processed)::float8),\n    (8, 'Peak e-graph nodes', (egraph_nodes_peak)::float8),\n    (9, 'Peak e-graph classes', (egraph_classes_peak)::float8),\n    (10, 'Probe saturations', (probe_saturations)::float8),\n    (11, 'Probe iterations', (probe_iterations)::float8),\n    (12, 'Probe reduces', (probe_reduces)::float8),\n    (13, 'Probe early stops', (probe_early_stops)::float8),\n    (14, 'Scratch clones', (block_scratch_clones)::float8),\n    (15, 'Scratch saturations', (block_scratch_saturations)::float8),\n    (16, 'Scratch iterations', (block_scratch_iterations)::float8),\n    (17, 'Scratch free hits', (block_scratch_freehits)::float8),\n    (18, 'Prove calls', (prove_calls)::float8),\n    (19, 'Prove: goal true', (prove_goal_true)::float8),\n    (20, 'Prove: inconsistent', (prove_inconsistent)::float8),\n    (21, 'Prove: dead block', (prove_dead_block)::float8),\n    (22, 'Prove: memo', (prove_memo)::float8),\n    (23, 'Prove: saturate', (prove_saturate)::float8),\n    (24, 'Prove: probe', (prove_probe)::float8),\n    (25, 'Prove: ite decompose', (prove_ite_decompose)::float8),\n    (26, 'Deferred instantiations', ((meta->'stats'->>'inst_deferred')::float8)::float8),\n    (27, 'Instantiation guard skips', ((meta->'stats'->>'inst_guard_skips')::float8)::float8),\n    (28, 'Peak instantiation generation', ((meta->'stats'->>'inst_generation_peak')::float8)::float8),\n    (29, 'Saturation bound stops', ((meta->'stats'->>'sat_bound_stops')::float8)::float8),\n    (30, 'Scratch inherits', ((meta->'stats'->>'block_scratch_inherits')::float8)::float8),\n    (31, 'Z3 queries', ((meta->'stats'->'z3_timing'->>'calls')::float8)::float8),\n    (32, 'Z3 unknown answers', ((meta->'stats'->'z3_timing'->>'unknown')::float8)::float8),\n    (33, 'Z3 facts', ((meta->'stats'->'z3_timing'->>'facts')::float8)::float8),\n    (34, 'Z3 time (s)', ((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'assert')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8)::float8)\n  ) x(o, name, val)\n  WHERE hr.suite = (SELECT suite FROM a) AND hr.backend_version || CASE WHEN coalesce(hr.dirty, false) THEN '+hr.dirty' ELSE '' END = ${version:sqlstring}\n    AND hr.status <> 'SKIPPED'\n  GROUP BY 1, 2, 3\n),\nme AS (SELECT o, name, val FROM c WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.name AS \"Counter\", me.val AS \"This file\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY c.val) AS \"Suite median\",\n       me.val / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY c.val), 0) AS \"× suite median\",\n       avg((c.val < me.val)::int) AS \"Percentile in suite\"\nFROM me JOIN c USING (o, name)\nGROUP BY me.o, me.name, me.val ORDER BY me.o\n"
+          "rawSql": "WITH r AS (\n  -- every timed run of this version on this file (one per iteration and test path with this content)\n  SELECT * FROM helium_runs\n  WHERE vpr_sha256 = ${file:sqlstring} AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END = ${version:sqlstring} AND status <> 'SKIPPED'\n),\na AS (\n  -- this file: means over those runs\n  SELECT avg(wall_s) AS wall, avg(self_s) AS self,\n         avg(parse_s) AS parse, avg(macros_s) AS macros, avg(idents_s) AS idents, avg(disambiguate_s) AS disambiguate,\n         avg(globals_s) AS globals, avg(typecheck_s) AS typecheck, avg(analyze_s) AS analysis, avg(translate_s) AS translate,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground, avg(scratch_s) AS scratch, avg(probe_s) AS probe, avg(scratch_clone_s) AS sclone,\n         avg((meta->'stats'->'z3_timing'->>'init')::float8) AS z_init, avg((meta->'stats'->'z3_timing'->>'build')::float8) AS z_build,\n         avg((meta->'stats'->'z3_timing'->>'assert')::float8) AS z_assert, avg((meta->'stats'->'z3_timing'->>'solve')::float8) AS z_solve,\n         avg((meta->'stats'->'z3_timing'->>'calls')::float8) AS z_calls, avg((meta->'stats'->'z3_timing'->>'sat')::float8) AS z_sat, avg((meta->'stats'->'z3_timing'->>'unsat')::float8) AS z_unsat,\n         avg((meta->'stats'->'z3_timing'->>'unknown')::float8) AS z_unknown, avg((meta->'stats'->'z3_timing'->>'retries')::float8) AS z_retries,\n         avg((meta->'stats'->'z3_timing'->>'facts')::float8) AS z_facts, avg((meta->'stats'->'z3_timing'->>'scratch_scopes')::float8) AS z_scopes,\n         avg(peak_rss_mb) AS rss, max(status) AS status, min(suite) AS suite FROM r\n)\n, c AS (\n  -- per file of the same suite and version: the mean of each counter over its runs\n  SELECT hr.vpr_sha256, x.o, x.name, avg(x.val) AS val\n  FROM helium_runs hr CROSS JOIN LATERAL (VALUES\n    (0, 'Wall time (s)', (wall_s)::float8),\n    (1, 'Verify (s)', (verify_s)::float8),\n    (2, 'Peak memory (MB)', (peak_rss_mb)::float8),\n    (3, 'Saturations', (saturations)::float8),\n    (4, 'Saturation iterations', (sat_iterations)::float8),\n    (5, 'Reduces', (reduces)::float8),\n    (6, 'Rule applications', (rule_applications)::float8),\n    (7, 'Instantiations processed', (insts_processed)::float8),\n    (8, 'Peak e-graph nodes', (egraph_nodes_peak)::float8),\n    (9, 'Peak e-graph classes', (egraph_classes_peak)::float8),\n    (10, 'Probe saturations', (probe_saturations)::float8),\n    (11, 'Probe iterations', (probe_iterations)::float8),\n    (12, 'Probe reduces', (probe_reduces)::float8),\n    (13, 'Probe early stops', (probe_early_stops)::float8),\n    (14, 'Scratch clones', (block_scratch_clones)::float8),\n    (15, 'Scratch saturations', (block_scratch_saturations)::float8),\n    (16, 'Scratch iterations', (block_scratch_iterations)::float8),\n    (17, 'Scratch free hits', (block_scratch_freehits)::float8),\n    (18, 'Prove calls', (prove_calls)::float8),\n    (19, 'Prove: goal true', (prove_goal_true)::float8),\n    (20, 'Prove: inconsistent', (prove_inconsistent)::float8),\n    (21, 'Prove: dead block', (prove_dead_block)::float8),\n    (22, 'Prove: memo', (prove_memo)::float8),\n    (23, 'Prove: saturate', (prove_saturate)::float8),\n    (24, 'Prove: probe', (prove_probe)::float8),\n    (25, 'Prove: ite decompose', (prove_ite_decompose)::float8),\n    (26, 'Deferred instantiations', ((meta->'stats'->>'inst_deferred')::float8)::float8),\n    (27, 'Instantiation guard skips', ((meta->'stats'->>'inst_guard_skips')::float8)::float8),\n    (28, 'Peak instantiation generation', ((meta->'stats'->>'inst_generation_peak')::float8)::float8),\n    (29, 'Saturation bound stops', ((meta->'stats'->>'sat_bound_stops')::float8)::float8),\n    (30, 'Scratch inherits', ((meta->'stats'->>'block_scratch_inherits')::float8)::float8),\n    (31, 'Z3 queries', ((meta->'stats'->'z3_timing'->>'calls')::float8)::float8),\n    (32, 'Z3 unknown answers', ((meta->'stats'->'z3_timing'->>'unknown')::float8)::float8),\n    (33, 'Z3 facts', ((meta->'stats'->'z3_timing'->>'facts')::float8)::float8),\n    (34, 'Z3 time (s)', ((meta->'stats'->'z3_timing'->>'init')::float8 + (meta->'stats'->'z3_timing'->>'build')::float8 + (meta->'stats'->'z3_timing'->>'solve')::float8)::float8)\n  ) x(o, name, val)\n  WHERE hr.suite = (SELECT suite FROM a) AND hr.backend_version || CASE WHEN coalesce(hr.dirty, false) THEN '+hr.dirty' ELSE '' END = ${version:sqlstring}\n    AND hr.status <> 'SKIPPED'\n  GROUP BY 1, 2, 3\n),\nme AS (SELECT o, name, val FROM c WHERE vpr_sha256 = ${file:sqlstring})\nSELECT me.name AS \"Counter\", me.val AS \"This file\",\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY c.val) AS \"Suite median\",\n       me.val / nullif(percentile_cont(0.5) WITHIN GROUP (ORDER BY c.val), 0) AS \"× suite median\",\n       avg((c.val < me.val)::int) AS \"Percentile in suite\"\nFROM me JOIN c USING (o, name)\nGROUP BY me.o, me.name, me.val ORDER BY me.o\n"
         }
       ],
       "fieldConfig": {
@@ -1754,7 +2575,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 73,
+        "y": 99,
         "w": 12,
         "h": 18
       },

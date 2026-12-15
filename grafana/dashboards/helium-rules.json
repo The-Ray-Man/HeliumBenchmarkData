@@ -1,0 +1,2326 @@
+{
+  "uid": "helium-rules",
+  "title": "Helium E-Graph",
+  "description": "What happens in Helium's e-graphs, and how it changed between two versions: peak e-graph size, saturation, scratch-graph clones, probes and prover decisions, and the time and applications of each rewrite rule.",
+  "tags": [
+    "helium"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 42,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "links": [
+    {
+      "title": "Helium Performance",
+      "type": "link",
+      "url": "/d/helium-performance",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Helium File Performance",
+      "type": "link",
+      "url": "/d/helium-file-perf",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Helium Stats",
+      "type": "link",
+      "url": "/d/adr29dn",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Helium on GitHub",
+      "type": "link",
+      "url": "https://github.com/viperproject/helium",
+      "targetBlank": true,
+      "icon": "external link"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "suite",
+        "label": "Suite",
+        "description": "Only files of these suites. A file in several suites counts once (files are identified by content).",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT DISTINCT suite FROM helium_runs ORDER BY 1",
+        "definition": "SELECT DISTINCT suite FROM helium_runs ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "hide": 0,
+        "allValue": "'__all'"
+      },
+      {
+        "type": "query",
+        "name": "base",
+        "label": "Base",
+        "description": "The version head is compared with. 'main commit before head' is the last main commit before head that ran at least 90 % of head's files.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n)\nSELECT '__prev' AS __value, 'main commit before head' AS __text, NULL::bigint AS i\nUNION ALL\nSELECT version, label || ' · ' || files || ' files', i FROM vl\nORDER BY i DESC NULLS FIRST",
+        "definition": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n)\nSELECT '__prev' AS __value, 'main commit before head' AS __text, NULL::bigint AS i\nUNION ALL\nSELECT version, label || ' · ' || files || ' files', i FROM vl\nORDER BY i DESC NULLS FIRST",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {},
+        "hide": 0
+      },
+      {
+        "type": "query",
+        "name": "head",
+        "label": "Head",
+        "description": "The version to look at. 'newest main commit' follows main.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n)\nSELECT '__main' AS __value, 'newest main commit' AS __text, NULL::bigint AS i\nUNION ALL\nSELECT version, label || ' · ' || files || ' files', i FROM vl\nORDER BY i DESC NULLS FIRST",
+        "definition": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n)\nSELECT '__main' AS __value, 'newest main commit' AS __text, NULL::bigint AS i\nUNION ALL\nSELECT version, label || ' · ' || files || ' files', i FROM vl\nORDER BY i DESC NULLS FIRST",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {},
+        "hide": 0
+      },
+      {
+        "type": "query",
+        "name": "family",
+        "label": "Family",
+        "description": "Only files of these families (of the selected suites).",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "SELECT DISTINCT family FROM benchmarks WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND family IS NOT NULL ORDER BY 1",
+        "definition": "SELECT DISTINCT family FROM benchmarks WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND family IS NOT NULL ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "refresh": 1,
+        "sort": 0,
+        "options": [],
+        "current": {},
+        "hide": 0,
+        "allValue": "'__all'"
+      },
+      {
+        "type": "custom",
+        "name": "files",
+        "label": "Files",
+        "description": "Which files base and head both ran are compared. A run cut short by a timeout or crash spends its rule time differently.",
+        "query": "same outcome, no timeouts : same, all both ran : any",
+        "multi": false,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "same outcome, no timeouts",
+            "value": "same",
+            "selected": true
+          },
+          {
+            "text": "all both ran",
+            "value": "any",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "same outcome, no timeouts",
+          "value": "same"
+        }
+      },
+      {
+        "type": "custom",
+        "name": "names",
+        "label": "Rule names",
+        "description": "Helium generates rules per program (fn-<function>, fn-<function>#ensures, proj-N, is-N, is-excl-N, inj-N, accessor-N, variant-narrow-N). Grouped, each kind is one rule (fn-*, proj-*, …), so they compare across files and versions.",
+        "query": "group program-specific rules : grouped, as reported : raw",
+        "multi": false,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "group program-specific rules",
+            "value": "grouped",
+            "selected": true
+          },
+          {
+            "text": "as reported",
+            "value": "raw",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "group program-specific rules",
+          "value": "grouped"
+        }
+      },
+      {
+        "type": "textbox",
+        "name": "rulefilter",
+        "label": "Rule filter (regex)",
+        "description": "Only rules whose name matches this regular expression (case-insensitive); empty: all.",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      },
+      {
+        "type": "query",
+        "name": "rule",
+        "label": "Rule",
+        "description": "The rule the 'One rule' panels show; listed by time in base or head, most first.",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "helium-postgres"
+        },
+        "query": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rule_applications) AS apps\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nrt AS (\n  SELECT f.version, CASE WHEN ${names:sqlstring} <> 'grouped' THEN e.k WHEN e.k LIKE 'fn-%' THEN 'fn-*' || CASE WHEN strpos(e.k, '#') > 0 THEN '#' || split_part(e.k, '#', -1) ELSE '' END WHEN right(e.k, 1) BETWEEN '0' AND '9' AND right(rtrim(e.k, '0123456789'), 1) = '-' THEN rtrim(e.k, '0123456789') || '*' ELSE e.k END AS rule,\n         sum((e.v ->> 'search')::float8 / f.n) AS search, sum((e.v ->> 'apply')::float8 / f.n) AS apply\n  FROM f\n  JOIN cmp USING (vpr_sha256)\n  CROSS JOIN LATERAL unnest(f.ids) AS u(id)\n  JOIN helium_runs r ON r.id = u.id\n  CROSS JOIN LATERAL jsonb_each(r.rule_timing) e(k, v)\n  GROUP BY 1, 2\n),\nrp AS (\n  SELECT f.version, f.vpr_sha256, CASE WHEN ${names:sqlstring} <> 'grouped' THEN e.k WHEN e.k LIKE 'fn-%' THEN 'fn-*' || CASE WHEN strpos(e.k, '#') > 0 THEN '#' || split_part(e.k, '#', -1) ELSE '' END WHEN right(e.k, 1) BETWEEN '0' AND '9' AND right(rtrim(e.k, '0123456789'), 1) = '-' THEN rtrim(e.k, '0123456789') || '*' ELSE e.k END AS rule, sum((e.v #>> '{}')::float8) / f.n AS apps\n  FROM f\n  JOIN cmp USING (vpr_sha256)\n  CROSS JOIN LATERAL unnest(f.ids) AS u(id)\n  JOIN helium_runs r ON r.id = u.id\n  CROSS JOIN LATERAL jsonb_each(r.per_rule) e(k, v)\n  GROUP BY f.version, f.vpr_sha256, 3, f.n\n),\nvp AS (\n  SELECT version, rule, sum(apps) AS apps, count(*) FILTER (WHERE apps > 0) AS files_applied FROM rp GROUP BY 1, 2\n),\nvr AS (\n  -- per version and rule: sums over the compared files\n  SELECT version, rule, coalesce(rt.search, 0) AS search, coalesce(rt.apply, 0) AS apply,\n         coalesce(vp.apps, 0) AS apps, coalesce(vp.files_applied, 0) AS files_applied\n  FROM rt FULL JOIN vp USING (version, rule)\n)\nSELECT rule FROM vr WHERE (${rulefilter:sqlstring} = '' OR rule ~* ${rulefilter:sqlstring})\nGROUP BY rule ORDER BY max(search + apply) DESC, max(apps) DESC LIMIT 300",
+        "definition": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rule_applications) AS apps\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nrt AS (\n  SELECT f.version, CASE WHEN ${names:sqlstring} <> 'grouped' THEN e.k WHEN e.k LIKE 'fn-%' THEN 'fn-*' || CASE WHEN strpos(e.k, '#') > 0 THEN '#' || split_part(e.k, '#', -1) ELSE '' END WHEN right(e.k, 1) BETWEEN '0' AND '9' AND right(rtrim(e.k, '0123456789'), 1) = '-' THEN rtrim(e.k, '0123456789') || '*' ELSE e.k END AS rule,\n         sum((e.v ->> 'search')::float8 / f.n) AS search, sum((e.v ->> 'apply')::float8 / f.n) AS apply\n  FROM f\n  JOIN cmp USING (vpr_sha256)\n  CROSS JOIN LATERAL unnest(f.ids) AS u(id)\n  JOIN helium_runs r ON r.id = u.id\n  CROSS JOIN LATERAL jsonb_each(r.rule_timing) e(k, v)\n  GROUP BY 1, 2\n),\nrp AS (\n  SELECT f.version, f.vpr_sha256, CASE WHEN ${names:sqlstring} <> 'grouped' THEN e.k WHEN e.k LIKE 'fn-%' THEN 'fn-*' || CASE WHEN strpos(e.k, '#') > 0 THEN '#' || split_part(e.k, '#', -1) ELSE '' END WHEN right(e.k, 1) BETWEEN '0' AND '9' AND right(rtrim(e.k, '0123456789'), 1) = '-' THEN rtrim(e.k, '0123456789') || '*' ELSE e.k END AS rule, sum((e.v #>> '{}')::float8) / f.n AS apps\n  FROM f\n  JOIN cmp USING (vpr_sha256)\n  CROSS JOIN LATERAL unnest(f.ids) AS u(id)\n  JOIN helium_runs r ON r.id = u.id\n  CROSS JOIN LATERAL jsonb_each(r.per_rule) e(k, v)\n  GROUP BY f.version, f.vpr_sha256, 3, f.n\n),\nvp AS (\n  SELECT version, rule, sum(apps) AS apps, count(*) FILTER (WHERE apps > 0) AS files_applied FROM rp GROUP BY 1, 2\n),\nvr AS (\n  -- per version and rule: sums over the compared files\n  SELECT version, rule, coalesce(rt.search, 0) AS search, coalesce(rt.apply, 0) AS apply,\n         coalesce(vp.apps, 0) AS apps, coalesce(vp.files_applied, 0) AS files_applied\n  FROM rt FULL JOIN vp USING (version, rule)\n)\nSELECT rule FROM vr WHERE (${rulefilter:sqlstring} = '' OR rule ~* ${rulefilter:sqlstring})\nGROUP BY rule ORDER BY max(search + apply) DESC, max(apps) DESC LIMIT 300",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 2,
+        "sort": 0,
+        "options": [],
+        "current": {},
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "id": 20,
+      "title": "E-graph: ${suite:text} · base ${base:text} → head ${head:text}",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 21,
+      "title": "E-graph overview",
+      "description": "Mean over the compared files of the peak e-graph size Helium reports per file (egraph_nodes_peak, egraph_classes_peak: the largest ground graph during verification) and of the number of block scratch graphs Helium cloned off it (block_scratch_clones). Change = head ÷ base − 1; red: head's e-graphs are larger or it clones more. Compared files: the files of the selected suites and families that base and head both ran (by default only where both ended the same way and neither timed out or crashed), identified by content. Each file counts once: its values are means over its runs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(egraph_nodes_peak) AS nodes,\n         avg(egraph_classes_peak) AS classes,\n         avg(peak_rss_mb) AS rss,\n         avg(saturations) AS sats,\n         avg(sat_iterations) AS sat_its,\n         avg(reduces) AS reduces,\n         avg(rule_applications) AS apps,\n         avg(insts_processed) AS insts,\n         avg(block_scratch_clones) AS clones,\n         avg(block_scratch_saturations) AS sc_sats,\n         avg(block_scratch_iterations) AS sc_its,\n         avg(block_scratch_freehits) AS sc_free,\n         avg(probe_saturations) AS pr_sats,\n         avg(probe_iterations) AS pr_its,\n         avg(probe_reduces) AS pr_reduces,\n         avg(probe_early_stops) AS pr_early,\n         avg(prove_calls) AS pv_calls,\n         avg(prove_goal_true) AS pv_true,\n         avg(prove_inconsistent) AS pv_incons,\n         avg(prove_dead_block) AS pv_dead,\n         avg(prove_memo) AS pv_memo,\n         avg(prove_saturate) AS pv_sat,\n         avg(prove_probe) AS pv_probe,\n         avg(prove_ite_decompose) AS pv_ite,\n         avg(verify_s) AS verify,\n         avg(search_s) AS search,\n         avg(apply_s) AS apply,\n         avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground_t,\n         avg(scratch_s) AS scratch_t,\n         avg(scratch_clone_s) AS clone_t,\n         avg(probe_s) AS probe_t\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nef AS (\n  -- per compared file and role: means over the file's runs\n  SELECT sel.role, f.* FROM f JOIN sel USING (version) WHERE f.vpr_sha256 IN (SELECT vpr_sha256 FROM cmp)\n)\nSELECT\n  (SELECT count(*) FROM ef WHERE role = 'head') AS \"Files compared\",\n  avg(nodes) FILTER (WHERE role = 'base') AS \"Peak e-nodes, base\",\n  avg(nodes) FILTER (WHERE role = 'head') AS \"Peak e-nodes, head\",\n  avg(nodes) FILTER (WHERE role = 'head') / nullif(avg(nodes) FILTER (WHERE role = 'base'), 0) - 1 AS \"Peak e-nodes change\",\n  avg(classes) FILTER (WHERE role = 'base') AS \"Peak e-classes, base\",\n  avg(classes) FILTER (WHERE role = 'head') AS \"Peak e-classes, head\",\n  avg(classes) FILTER (WHERE role = 'head') / nullif(avg(classes) FILTER (WHERE role = 'base'), 0) - 1 AS \"Peak e-classes change\",\n  avg(clones) FILTER (WHERE role = 'base') AS \"Scratch clones, base\",\n  avg(clones) FILTER (WHERE role = 'head') AS \"Scratch clones, head\",\n  avg(clones) FILTER (WHERE role = 'head') / nullif(avg(clones) FILTER (WHERE role = 'base'), 0) - 1 AS \"Scratch clones change\"\nFROM ef"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "–",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/change$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#73bf69",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": -0.05
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 0.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^Scratch clones, /"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 22,
+      "title": "E-graph counters: base vs. head, per file",
+      "description": "Helium's verifier counters and times, per compared file: mean, median and largest value over the files. Ground graph: the main e-graph (saturations, their iterations, reduces, rule applications, instructions processed). Scratch graphs: clones of the ground graph made for a block (clones, their saturations and iterations, free hits). Probes: speculative saturations. Prover: how prove calls were decided. Time: verify phase; search, apply and rebuild split the e-graph work by step, ground / scratch / cloning / probes split it by graph. 'Head files > 0': compared files where head's value is above zero. Compared files: the files of the selected suites and families that base and head both ran (by default only where both ended the same way and neither timed out or crashed), identified by content. Each file counts once: its values are means over its runs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 14,
+        "h": 20
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(egraph_nodes_peak) AS nodes,\n         avg(egraph_classes_peak) AS classes,\n         avg(peak_rss_mb) AS rss,\n         avg(saturations) AS sats,\n         avg(sat_iterations) AS sat_its,\n         avg(reduces) AS reduces,\n         avg(rule_applications) AS apps,\n         avg(insts_processed) AS insts,\n         avg(block_scratch_clones) AS clones,\n         avg(block_scratch_saturations) AS sc_sats,\n         avg(block_scratch_iterations) AS sc_its,\n         avg(block_scratch_freehits) AS sc_free,\n         avg(probe_saturations) AS pr_sats,\n         avg(probe_iterations) AS pr_its,\n         avg(probe_reduces) AS pr_reduces,\n         avg(probe_early_stops) AS pr_early,\n         avg(prove_calls) AS pv_calls,\n         avg(prove_goal_true) AS pv_true,\n         avg(prove_inconsistent) AS pv_incons,\n         avg(prove_dead_block) AS pv_dead,\n         avg(prove_memo) AS pv_memo,\n         avg(prove_saturate) AS pv_sat,\n         avg(prove_probe) AS pv_probe,\n         avg(prove_ite_decompose) AS pv_ite,\n         avg(verify_s) AS verify,\n         avg(search_s) AS search,\n         avg(apply_s) AS apply,\n         avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground_t,\n         avg(scratch_s) AS scratch_t,\n         avg(scratch_clone_s) AS clone_t,\n         avg(probe_s) AS probe_t\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nef AS (\n  -- per compared file and role: means over the file's runs\n  SELECT sel.role, f.* FROM f JOIN sel USING (version) WHERE f.vpr_sha256 IN (SELECT vpr_sha256 FROM cmp)\n),\nm AS (\n  SELECT ef.role, x.*\n  FROM ef CROSS JOIN LATERAL (VALUES\n    (0, 'Size', 'Peak e-nodes', ef.nodes::float8),\n    (1, 'Size', 'Peak e-classes', ef.classes::float8),\n    (2, 'Size', 'Peak memory (MB)', ef.rss::float8),\n    (3, 'Ground graph', 'Saturations', ef.sats::float8),\n    (4, 'Ground graph', 'Saturation iterations', ef.sat_its::float8),\n    (5, 'Ground graph', 'Reduces', ef.reduces::float8),\n    (6, 'Ground graph', 'Rule applications', ef.apps::float8),\n    (7, 'Ground graph', 'Instructions processed', ef.insts::float8),\n    (8, 'Scratch graphs', 'Clones', ef.clones::float8),\n    (9, 'Scratch graphs', 'Saturations', ef.sc_sats::float8),\n    (10, 'Scratch graphs', 'Iterations', ef.sc_its::float8),\n    (11, 'Scratch graphs', 'Free hits', ef.sc_free::float8),\n    (12, 'Probes', 'Saturations', ef.pr_sats::float8),\n    (13, 'Probes', 'Iterations', ef.pr_its::float8),\n    (14, 'Probes', 'Reduces', ef.pr_reduces::float8),\n    (15, 'Probes', 'Early stops', ef.pr_early::float8),\n    (16, 'Prover', 'Calls', ef.pv_calls::float8),\n    (17, 'Prover', 'Goal already true', ef.pv_true::float8),\n    (18, 'Prover', 'Inconsistent', ef.pv_incons::float8),\n    (19, 'Prover', 'Dead block', ef.pv_dead::float8),\n    (20, 'Prover', 'Memo hits', ef.pv_memo::float8),\n    (21, 'Prover', 'By saturating', ef.pv_sat::float8),\n    (22, 'Prover', 'By probing', ef.pv_probe::float8),\n    (23, 'Prover', 'ITE decompositions', ef.pv_ite::float8),\n    (24, 'Time (s)', 'Verify phase', ef.verify::float8),\n    (25, 'Time (s)', 'Rule search', ef.search::float8),\n    (26, 'Time (s)', 'Rule apply', ef.apply::float8),\n    (27, 'Time (s)', 'Rebuild', ef.rebuild::float8),\n    (28, 'Time (s)', 'On the ground graph', ef.ground_t::float8),\n    (29, 'Time (s)', 'On scratch graphs', ef.scratch_t::float8),\n    (30, 'Time (s)', 'Cloning scratch graphs', ef.clone_t::float8),\n    (31, 'Time (s)', 'On probes', ef.probe_t::float8)\n  ) x(ord, grp, metric, val)\n)\nSELECT grp AS \"Group\", metric AS \"Metric\",\n  avg(val) FILTER (WHERE role = 'base') AS \"Base mean\",\n  avg(val) FILTER (WHERE role = 'head') AS \"Head mean\",\n  avg(val) FILTER (WHERE role = 'head') / nullif(avg(val) FILTER (WHERE role = 'base'), 0) - 1 AS \"Change\",\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY val) FILTER (WHERE role = 'base') AS \"Base median\",\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY val) FILTER (WHERE role = 'head') AS \"Head median\",\n  max(val) FILTER (WHERE role = 'base') AS \"Base max\",\n  max(val) FILTER (WHERE role = 'head') AS \"Head max\",\n  count(*) FILTER (WHERE role = 'head' AND val > 0) AS \"Head files > 0\"\nFROM m\nGROUP BY ord, grp, metric\nORDER BY ord"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Group"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Metric"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#73bf69",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": -0.05
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 0.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head files > 0"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 23,
+      "title": "Peak e-graph size: files per bucket",
+      "description": "How many compared files reached a peak e-graph of each size (egraph_nodes_peak, e-nodes; buckets half a decade wide). Compared files: the files of the selected suites and families that base and head both ran (by default only where both ended the same way and neither timed out or crashed), identified by content. Each file counts once: its values are means over its runs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 5,
+        "w": 10,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(egraph_nodes_peak) AS nodes,\n         avg(egraph_classes_peak) AS classes,\n         avg(peak_rss_mb) AS rss,\n         avg(saturations) AS sats,\n         avg(sat_iterations) AS sat_its,\n         avg(reduces) AS reduces,\n         avg(rule_applications) AS apps,\n         avg(insts_processed) AS insts,\n         avg(block_scratch_clones) AS clones,\n         avg(block_scratch_saturations) AS sc_sats,\n         avg(block_scratch_iterations) AS sc_its,\n         avg(block_scratch_freehits) AS sc_free,\n         avg(probe_saturations) AS pr_sats,\n         avg(probe_iterations) AS pr_its,\n         avg(probe_reduces) AS pr_reduces,\n         avg(probe_early_stops) AS pr_early,\n         avg(prove_calls) AS pv_calls,\n         avg(prove_goal_true) AS pv_true,\n         avg(prove_inconsistent) AS pv_incons,\n         avg(prove_dead_block) AS pv_dead,\n         avg(prove_memo) AS pv_memo,\n         avg(prove_saturate) AS pv_sat,\n         avg(prove_probe) AS pv_probe,\n         avg(prove_ite_decompose) AS pv_ite,\n         avg(verify_s) AS verify,\n         avg(search_s) AS search,\n         avg(apply_s) AS apply,\n         avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground_t,\n         avg(scratch_s) AS scratch_t,\n         avg(scratch_clone_s) AS clone_t,\n         avg(probe_s) AS probe_t\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nef AS (\n  -- per compared file and role: means over the file's runs\n  SELECT sel.role, f.* FROM f JOIN sel USING (version) WHERE f.vpr_sha256 IN (SELECT vpr_sha256 FROM cmp)\n),\nbk AS (\n  -- buckets a factor of about 3.16 wide (half a decade); below 100 and from 1M up lumped\n  SELECT k, (ARRAY['< 100', '100 – 316', '316 – 1k', '1k – 3.2k', '3.2k – 10k', '10k – 32k', '32k – 100k', '100k – 316k', '316k – 1M', '≥ 1M'])[k - 3] AS label\n  FROM generate_series(4, 13) k\n),\nfb AS (\n  SELECT role, least(greatest(floor(2 * log(greatest(nodes, 1)::numeric))::int + 1, 4), 13) AS k FROM ef WHERE nodes IS NOT NULL\n)\nSELECT bk.label AS \"Peak e-nodes\",\n       count(*) FILTER (WHERE fb.role = 'base') AS \"Base files\",\n       count(*) FILTER (WHERE fb.role = 'head') AS \"Head files\"\nFROM bk LEFT JOIN fb USING (k)\nWHERE bk.k BETWEEN (SELECT min(k) FROM fb) AND (SELECT max(k) FROM fb)\nGROUP BY bk.k, bk.label\nORDER BY bk.k"
+        }
+      ],
+      "options": {
+        "orientation": "vertical",
+        "xField": "Peak e-nodes",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "fullHighlight": false,
+        "xTickLabelRotation": -30,
+        "xTickLabelMaxLength": 16,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisLabel": "files"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Base files"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head files"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 24,
+      "title": "Where the e-graph time goes, per file",
+      "description": "The 'Time (s)' rows of the counters table: mean seconds per compared file. Search, apply and rebuild split the e-graph work by step; ground graph, scratch graphs, cloning them and probes split it by graph.",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 15,
+        "w": 10,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          },
+          "panelId": 22,
+          "withTransforms": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterByValue",
+          "options": {
+            "type": "include",
+            "match": "any",
+            "filters": [
+              {
+                "fieldName": "Group",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "Time (s)"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Metric",
+                "Base mean",
+                "Head mean"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "Base mean": "Base",
+              "Head mean": "Head"
+            }
+          }
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Metric",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "fullHighlight": false,
+        "xTickLabelMaxLength": 28,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Base"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 25,
+      "title": "Files where the peak e-graph changed most",
+      "description": "The 100 compared files whose peak e-graph (e-nodes) changed most between base and head, in e-nodes. Head ÷ base > 1: head's e-graph is larger. Click a file for its performance dashboard. Compared files: the files of the selected suites and families that base and head both ran (by default only where both ended the same way and neither timed out or crashed), identified by content. Each file counts once: its values are means over its runs.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(egraph_nodes_peak) AS nodes,\n         avg(egraph_classes_peak) AS classes,\n         avg(peak_rss_mb) AS rss,\n         avg(saturations) AS sats,\n         avg(sat_iterations) AS sat_its,\n         avg(reduces) AS reduces,\n         avg(rule_applications) AS apps,\n         avg(insts_processed) AS insts,\n         avg(block_scratch_clones) AS clones,\n         avg(block_scratch_saturations) AS sc_sats,\n         avg(block_scratch_iterations) AS sc_its,\n         avg(block_scratch_freehits) AS sc_free,\n         avg(probe_saturations) AS pr_sats,\n         avg(probe_iterations) AS pr_its,\n         avg(probe_reduces) AS pr_reduces,\n         avg(probe_early_stops) AS pr_early,\n         avg(prove_calls) AS pv_calls,\n         avg(prove_goal_true) AS pv_true,\n         avg(prove_inconsistent) AS pv_incons,\n         avg(prove_dead_block) AS pv_dead,\n         avg(prove_memo) AS pv_memo,\n         avg(prove_saturate) AS pv_sat,\n         avg(prove_probe) AS pv_probe,\n         avg(prove_ite_decompose) AS pv_ite,\n         avg(verify_s) AS verify,\n         avg(search_s) AS search,\n         avg(apply_s) AS apply,\n         avg(rebuild_s) AS rebuild,\n         avg(ground_s) AS ground_t,\n         avg(scratch_s) AS scratch_t,\n         avg(scratch_clone_s) AS clone_t,\n         avg(probe_s) AS probe_t\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nef AS (\n  -- per compared file and role: means over the file's runs\n  SELECT sel.role, f.* FROM f JOIN sel USING (version) WHERE f.vpr_sha256 IN (SELECT vpr_sha256 FROM cmp)\n)\nSELECT hf.path AS \"File\", hf.vpr_sha256 AS sha, hf.version AS hver, bf.version AS bver,\n       bf.status::text || CASE WHEN bf.status <> hf.status THEN ' → ' || hf.status::text ELSE '' END AS \"Outcome\",\n       bf.nodes AS \"Base peak e-nodes\", hf.nodes AS \"Head peak e-nodes\",\n       hf.nodes / nullif(bf.nodes, 0) AS \"Head ÷ base\",\n       abs(coalesce(hf.nodes, 0) - coalesce(bf.nodes, 0)) AS \"abs change\",\n       bf.classes AS \"Base peak e-classes\", hf.classes AS \"Head peak e-classes\",\n       bf.clones AS \"Base scratch clones\", hf.clones AS \"Head scratch clones\",\n       bf.sat_its AS \"Base sat. iterations\", hf.sat_its AS \"Head sat. iterations\",\n       bf.rss AS \"Base peak memory\", hf.rss AS \"Head peak memory\",\n       bf.verify AS \"Base verify (s)\", hf.verify AS \"Head verify (s)\"\nFROM ef hf JOIN ef bf ON bf.vpr_sha256 = hf.vpr_sha256 AND bf.role = 'base'\nWHERE hf.role = 'head'"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "abs change",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 100
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 380
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Helium File Performance (head)",
+                    "url": "/d/helium-file-perf/helium-file-performance?var-file=${__data.fields.sha}&var-version=${__data.fields.hver}"
+                  },
+                  {
+                    "title": "Helium File Performance (base)",
+                    "url": "/d/helium-file-perf/helium-file-performance?var-file=${__data.fields.sha}&var-version=${__data.fields.bver}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(sha|hver|bver|abs change)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outcome"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head ÷ base"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#73bf69",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.95
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 1.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/peak memory$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decmbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/verify \\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 26,
+      "title": "Largest e-graphs in head",
+      "description": "The 100 compared files with the largest peak e-graph (e-nodes) in head. Click a file for its performance dashboard.",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          },
+          "panelId": 25,
+          "withTransforms": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Head peak e-nodes",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 100
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 380
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Helium File Performance (head)",
+                    "url": "/d/helium-file-perf/helium-file-performance?var-file=${__data.fields.sha}&var-version=${__data.fields.hver}"
+                  },
+                  {
+                    "title": "Helium File Performance (base)",
+                    "url": "/d/helium-file-perf/helium-file-performance?var-file=${__data.fields.sha}&var-version=${__data.fields.bver}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(sha|hver|bver|abs change)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outcome"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head ÷ base"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#73bf69",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.95
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 1.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/peak memory$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decmbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/verify \\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "id": 1,
+      "title": "Rewrite rules: base ${base:text} → head ${head:text}",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Rule time overview",
+      "description": "Compared files: the files of the selected suites and families that base and head both ran (by default only where both ended the same way and neither timed out or crashed), identified by content. Each file counts once: values are means over its runs, summed over the files. Search and apply are the verifier's own totals (search_s, apply_s); Helium attributes about three quarters of them to single rules (rule_timing), the rest is overhead between rules. Speedup = base ÷ head (> 1: head is faster). Applications are per_rule, summed over all rules.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rule_applications) AS apps\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nfs AS (\n  SELECT sel.role, count(*) AS files, sum(f.search) AS search, sum(f.apply) AS apply, sum(f.apps) AS apps, sum(f.verify) AS verify\n  FROM f JOIN sel USING (version) WHERE f.vpr_sha256 IN (SELECT vpr_sha256 FROM cmp) GROUP BY 1\n)\nSELECT\n  (SELECT files FROM fs WHERE role = 'head') AS \"Files compared\",\n  (SELECT search + apply FROM fs WHERE role = 'base') AS \"Rule search + apply, base\",\n  (SELECT search + apply FROM fs WHERE role = 'head') AS \"Rule search + apply, head\",\n  (SELECT search + apply FROM fs WHERE role = 'base') / nullif((SELECT search + apply FROM fs WHERE role = 'head'), 0) AS \"Speedup\",\n  (SELECT search FROM fs WHERE role = 'base') / nullif((SELECT search FROM fs WHERE role = 'head'), 0) AS \"Search speedup\",\n  (SELECT apply FROM fs WHERE role = 'base') / nullif((SELECT apply FROM fs WHERE role = 'head'), 0) AS \"Apply speedup\",\n  (SELECT (search + apply) / nullif(verify, 0) FROM fs WHERE role = 'head') AS \"Share of head's verify phase\",\n  (SELECT apps FROM fs WHERE role = 'base') AS \"Applications, base\",\n  (SELECT apps FROM fs WHERE role = 'head') AS \"Applications, head\",\n  (SELECT apps FROM fs WHERE role = 'head') / nullif((SELECT apps FROM fs WHERE role = 'base'), 0) - 1 AS \"Applications change\"\n"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "–",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Files compared"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^Rule search/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/[Ss]peedup$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#f2495c",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.95
+                    },
+                    {
+                      "color": "#73bf69",
+                      "value": 1.05
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of head's verify phase"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^Applications, /"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applications change"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": 3,
+      "title": "Rules: base vs. head",
+      "description": "Compared files: the files of the selected families that base and head both ran (by default only where both ended the same way and neither timed out or crashed), identified by content. Each file counts once: values are means over its runs, summed over the files. Time is the rule's search + apply time (rule_timing), applications are per_rule. In: new = only head has the rule, gone = only base has it. Speedup = base ÷ head (> 1: head is faster); a change > 0 means head spends more time. Files applied: compared files where the rule fired at least once. The 500 rules with the most time are listed; the Rule filter and Rule names settings apply.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rule_applications) AS apps\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nrt AS (\n  SELECT f.version, CASE WHEN ${names:sqlstring} <> 'grouped' THEN e.k WHEN e.k LIKE 'fn-%' THEN 'fn-*' || CASE WHEN strpos(e.k, '#') > 0 THEN '#' || split_part(e.k, '#', -1) ELSE '' END WHEN right(e.k, 1) BETWEEN '0' AND '9' AND right(rtrim(e.k, '0123456789'), 1) = '-' THEN rtrim(e.k, '0123456789') || '*' ELSE e.k END AS rule,\n         sum((e.v ->> 'search')::float8 / f.n) AS search, sum((e.v ->> 'apply')::float8 / f.n) AS apply\n  FROM f\n  JOIN cmp USING (vpr_sha256)\n  CROSS JOIN LATERAL unnest(f.ids) AS u(id)\n  JOIN helium_runs r ON r.id = u.id\n  CROSS JOIN LATERAL jsonb_each(r.rule_timing) e(k, v)\n  GROUP BY 1, 2\n),\nrp AS (\n  SELECT f.version, f.vpr_sha256, CASE WHEN ${names:sqlstring} <> 'grouped' THEN e.k WHEN e.k LIKE 'fn-%' THEN 'fn-*' || CASE WHEN strpos(e.k, '#') > 0 THEN '#' || split_part(e.k, '#', -1) ELSE '' END WHEN right(e.k, 1) BETWEEN '0' AND '9' AND right(rtrim(e.k, '0123456789'), 1) = '-' THEN rtrim(e.k, '0123456789') || '*' ELSE e.k END AS rule, sum((e.v #>> '{}')::float8) / f.n AS apps\n  FROM f\n  JOIN cmp USING (vpr_sha256)\n  CROSS JOIN LATERAL unnest(f.ids) AS u(id)\n  JOIN helium_runs r ON r.id = u.id\n  CROSS JOIN LATERAL jsonb_each(r.per_rule) e(k, v)\n  GROUP BY f.version, f.vpr_sha256, 3, f.n\n),\nvp AS (\n  SELECT version, rule, sum(apps) AS apps, count(*) FILTER (WHERE apps > 0) AS files_applied FROM rp GROUP BY 1, 2\n),\nvr AS (\n  -- per version and rule: sums over the compared files\n  SELECT version, rule, coalesce(rt.search, 0) AS search, coalesce(rt.apply, 0) AS apply,\n         coalesce(vp.apps, 0) AS apps, coalesce(vp.files_applied, 0) AS files_applied\n  FROM rt FULL JOIN vp USING (version, rule)\n)\nSELECT rule AS \"Rule\",\n  CASE WHEN bv.rule IS NULL THEN 'new' WHEN hv.rule IS NULL THEN 'gone' ELSE '' END AS \"In\",\n  coalesce(bv.search + bv.apply, 0) AS \"Base (s)\",\n  coalesce(hv.search + hv.apply, 0) AS \"Head (s)\",\n  coalesce(hv.search + hv.apply, 0) - coalesce(bv.search + bv.apply, 0) AS \"Change (s)\",\n  abs(coalesce(hv.search + hv.apply, 0) - coalesce(bv.search + bv.apply, 0)) AS \"abs change\",\n  (bv.search + bv.apply) / nullif(hv.search + hv.apply, 0) AS \"Speedup (×)\",\n  (hv.search + hv.apply) / nullif(sum(hv.search + hv.apply) OVER (), 0) AS \"Share of head rule time\",\n  coalesce(hv.search, 0) - coalesce(bv.search, 0) AS \"Search change (s)\",\n  coalesce(hv.apply, 0) - coalesce(bv.apply, 0) AS \"Apply change (s)\",\n  coalesce(bv.apps, 0) AS \"Base applications\",\n  coalesce(hv.apps, 0) AS \"Head applications\",\n  hv.apps / nullif(bv.apps, 0) - 1 AS \"Applications change\",\n  1e6 * bv.apply / nullif(bv.apps, 0) AS \"Base apply / application (µs)\",\n  1e6 * hv.apply / nullif(hv.apps, 0) AS \"Head apply / application (µs)\",\n  coalesce(bv.files_applied, 0) AS \"Base files applied\",\n  coalesce(hv.files_applied, 0) AS \"Head files applied\"\nFROM (SELECT * FROM vr WHERE version = (SELECT version FROM b)) bv\nFULL JOIN (SELECT * FROM vr WHERE version = (SELECT version FROM h)) hv USING (rule)\nWHERE (${rulefilter:sqlstring} = '' OR rule ~* ${rulefilter:sqlstring})\nORDER BY greatest(coalesce(bv.search + bv.apply, 0), coalesce(hv.search + hv.apply, 0)) DESC, greatest(coalesce(bv.apps, 0), coalesce(hv.apps, 0)) DESC\nLIMIT 500\n"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 3
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rule"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 280
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "In"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "abs change"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Base|Head) \\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/change \\(s\\)$|^Change \\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#73bf69",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": -1e-09
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 1e-09
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Speedup (×)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#f2495c",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.9
+                    },
+                    {
+                      "color": "#73bf69",
+                      "value": 1.1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of head rule time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/applications$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applications change"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/µs\\)$/"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/files applied$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 4,
+      "title": "Largest changes in rule time",
+      "description": "The 15 rules whose search + apply time changed most between base and head (from the table above). Red: head spends more time, green: less.",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          },
+          "panelId": 3,
+          "withTransforms": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Rule",
+                "Change (s)",
+                "abs change"
+              ]
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "abs change",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 15
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {}
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Rule",
+                "Change (s)"
+              ]
+            }
+          }
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Rule",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "fullHighlight": false,
+        "xTickLabelMaxLength": 32,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisPlacement": "auto",
+            "axisCenteredZero": true,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#73bf69",
+                "value": null
+              },
+              {
+                "color": "#f2495c",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 5,
+      "title": "Most expensive rules",
+      "description": "The 15 rules with the most search + apply time in head, next to base (from the table above).",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 66,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          },
+          "panelId": 3,
+          "withTransforms": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Rule",
+                "Base (s)",
+                "Head (s)",
+                "Head (s)"
+              ]
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Head (s)",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 15
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Rule",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "fullHighlight": false,
+        "xTickLabelMaxLength": 32,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisPlacement": "auto",
+            "axisCenteredZero": false,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Base (s)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head (s)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 6,
+      "title": "Most applied rules",
+      "description": "The 15 rules head applied most often, next to base (from the table above).",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 66,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          },
+          "panelId": 3,
+          "withTransforms": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Rule",
+                "Base applications",
+                "Head applications",
+                "Head applications"
+              ]
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Head applications",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 15
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Rule",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "fullHighlight": false,
+        "xTickLabelMaxLength": 32,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisPlacement": "auto",
+            "axisCenteredZero": false,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Base applications"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head applications"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "id": 12,
+      "title": "One rule: ${rule}",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 78,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 13,
+      "title": "Files where ${rule} changed most",
+      "description": "The compared files, by how much the time of rule ${rule} changed between base and head (largest change first, at most 200). Speedup = base ÷ head. Share: the rule's part of head's search + apply on that file. The file name opens Helium File Performance for head.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "helium-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "helium-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  -- versions with rule statistics on the selected suites\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, min(started_at) AS first_run, count(DISTINCT vpr_sha256) AS files\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND backend_version IS NOT NULL AND rule_timing IS NOT NULL\n  GROUP BY 1\n),\ntg AS (\n  -- CI target of a commit (main wins over a PR)\n  SELECT DISTINCT ON (helium_commit) helium_commit AS version,\n         CASE WHEN pr_number IS NULL THEN 'main' ELSE 'PR #' || pr_number || CASE WHEN closed_at IS NOT NULL THEN ' (closed)' ELSE '' END END AS target\n  FROM bench_targets ORDER BY helium_commit, pr_number NULLS FIRST\n),\nvl AS (\n  SELECT v.*, tg.target, row_number() OVER (ORDER BY first_run) AS i,\n         left(version, 8) || CASE WHEN version LIKE '%+dirty' THEN ' dirty' ELSE '' END\n           || ' · ' || to_char(first_run, 'YYYY-MM-DD') || ' · ' || coalesce(target, 'not a CI run') AS label\n  FROM v LEFT JOIN tg USING (version)\n),\nh AS (\n  -- head: the picked version, else the newest main commit, else the newest version\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${head:sqlstring}),\n                  (SELECT version FROM vl WHERE target = 'main' ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl ORDER BY i DESC LIMIT 1)) AS version\n),\nb AS (\n  -- base: the picked version, else the last main commit before head that ran at least 90 % of head's files\n  -- (CI runs of some commits were partial), else the main commit before head, else the version before head, else any other\n  SELECT coalesce((SELECT version FROM vl WHERE version = ${base:sqlstring} AND version <> (SELECT version FROM h)),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version))\n                     AND files >= 0.9 * (SELECT files FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE target = 'main' AND i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE i < (SELECT i FROM vl JOIN h USING (version)) ORDER BY i DESC LIMIT 1),\n                  (SELECT version FROM vl WHERE version <> (SELECT version FROM h) ORDER BY i DESC LIMIT 1)) AS version\n),\nsel AS (\n  SELECT version, 'base' AS role FROM b UNION ALL SELECT version, 'head' FROM h\n),\nf AS MATERIALIZED (\n  -- one row per selected version and file (by content): means over its runs\n  SELECT backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END AS version, vpr_sha256, count(*) AS n, array_agg(id) AS ids, max(status) AS status,\n         min(suite || '/' || coalesce(family || '/', '') || test) AS path,\n         avg(verify_s) AS verify, avg(search_s) AS search, avg(apply_s) AS apply, avg(rule_applications) AS apps\n  FROM helium_runs\n  WHERE ('__all' IN (${suite:sqlstring}) OR suite IN (${suite:sqlstring})) AND status <> 'SKIPPED' AND rule_timing IS NOT NULL\n    AND ('__all' IN (${family:sqlstring}) OR family IN (${family:sqlstring}))\n    AND backend_version || CASE WHEN coalesce(dirty, false) THEN '+dirty' ELSE '' END IN (SELECT version FROM sel)\n  GROUP BY 1, 2\n),\ncmp AS MATERIALIZED (\n  -- files base and head both ran (and, by default, ended the same way, neither timing out nor crashing)\n  SELECT vpr_sha256 FROM f\n  WHERE version IN (SELECT version FROM sel WHERE role IN ('base', 'head'))\n  GROUP BY 1\n  HAVING count(*) = 2\n     AND (${files:sqlstring} = 'any' OR (count(DISTINCT status) = 1 AND bool_and(status NOT IN ('TIMED_OUT', 'CRASHED'))))\n),\nfr AS (\n  -- per version and file: the selected rule's means over the file's runs; LIKE narrows the names before\n  -- renaming them, * in a grouped name standing for any text\n  SELECT f.version, f.vpr_sha256, sum(e.s) / f.n AS search, sum(e.a) / f.n AS apply, sum(e.n) / f.n AS apps\n  FROM f\n  JOIN cmp USING (vpr_sha256)\n  CROSS JOIN LATERAL unnest(f.ids) AS u(id)\n  JOIN helium_runs r ON r.id = u.id\n  CROSS JOIN LATERAL (\n    SELECT k, (v ->> 'search')::float8 AS s, (v ->> 'apply')::float8 AS a, NULL::float8 AS n FROM jsonb_each(r.rule_timing) t(k, v)\n    UNION ALL\n    SELECT k, NULL, NULL, (v #>> '{}')::float8 FROM jsonb_each(r.per_rule) p(k, v)\n  ) e\n  WHERE e.k LIKE replace(replace(replace(replace(${rule:sqlstring}, '\\', '\\\\'), '_', '\\_'), '%', '\\%'), '*', '%')\n    AND CASE WHEN ${names:sqlstring} <> 'grouped' THEN e.k WHEN e.k LIKE 'fn-%' THEN 'fn-*' || CASE WHEN strpos(e.k, '#') > 0 THEN '#' || split_part(e.k, '#', -1) ELSE '' END WHEN right(e.k, 1) BETWEEN '0' AND '9' AND right(rtrim(e.k, '0123456789'), 1) = '-' THEN rtrim(e.k, '0123456789') || '*' ELSE e.k END = ${rule:sqlstring}\n  GROUP BY f.version, f.vpr_sha256, f.n\n)\n, x AS (\n  SELECT vpr_sha256,\n         sum(search + apply) FILTER (WHERE version = (SELECT version FROM b)) AS bt,\n         sum(search + apply) FILTER (WHERE version = (SELECT version FROM h)) AS ht,\n         sum(apps) FILTER (WHERE version = (SELECT version FROM b)) AS ba,\n         sum(apps) FILTER (WHERE version = (SELECT version FROM h)) AS ha,\n         sum(apply) FILTER (WHERE version = (SELECT version FROM b)) AS bap,\n         sum(apply) FILTER (WHERE version = (SELECT version FROM h)) AS hap\n  FROM fr GROUP BY 1\n)\nSELECT hf.path AS \"File\", hf.vpr_sha256 AS sha, (SELECT version FROM h) AS hver, (SELECT version FROM b) AS bver,\n       bf.status::text || CASE WHEN bf.status <> hf.status THEN ' → ' || hf.status::text ELSE '' END AS \"Outcome\",\n       coalesce(x.bt, 0) AS \"Base (s)\", coalesce(x.ht, 0) AS \"Head (s)\", coalesce(x.ht, 0) - coalesce(x.bt, 0) AS \"Change (s)\",\n       x.bt / nullif(x.ht, 0) AS \"Speedup (×)\",\n       (coalesce(x.ht, 0)) / nullif(hf.search + hf.apply, 0) AS \"Share of file's head search + apply\",\n       coalesce(x.ba, 0) AS \"Base applications\", coalesce(x.ha, 0) AS \"Head applications\",\n       1e6 * x.bap / nullif(x.ba, 0) AS \"Base apply / application (µs)\", 1e6 * x.hap / nullif(x.ha, 0) AS \"Head apply / application (µs)\"\nFROM x\nJOIN f hf ON hf.vpr_sha256 = x.vpr_sha256 AND hf.version = (SELECT version FROM h)\nJOIN f bf ON bf.vpr_sha256 = x.vpr_sha256 AND bf.version = (SELECT version FROM b)\nORDER BY abs(coalesce(x.ht, 0) - coalesce(x.bt, 0)) DESC\nLIMIT 200\n"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "–",
+          "decimals": 3
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "File"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 380
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Helium File Performance (head)",
+                    "url": "/d/helium-file-perf/helium-file-performance?var-file=${__data.fields.sha}&var-version=${__data.fields.hver}"
+                  },
+                  {
+                    "title": "Helium File Performance (base)",
+                    "url": "/d/helium-file-perf/helium-file-performance?var-file=${__data.fields.sha}&var-version=${__data.fields.bver}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "sha"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "hver"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bver"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outcome"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Base|Head) \\(s\\)$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#73bf69",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": -1e-09
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 1e-09
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Speedup (×)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:×"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#f2495c",
+                      "value": null
+                    },
+                    {
+                      "color": "text",
+                      "value": 0.9
+                    },
+                    {
+                      "color": "#73bf69",
+                      "value": 1.1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of file's head search + apply"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2bb3a3"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/applications$/"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/µs\\)$/"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
