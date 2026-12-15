@@ -1,15 +1,28 @@
 # The benchmark machine's GitHub Actions runner, next to Postgres and Grafana
 # from compose.yaml. Used only on that machine:
 #
+#   docker network create net   # once per machine
 #   docker compose -f compose.yaml -f compose.ci.yaml up -d
 #
 # Settings come from `.env` next to this file (git-ignored), see README.
+#
+# The runner is only on the network `net`, which it shares with Postgres alone:
+# benchmark jobs can reach the database but not Grafana or pgAdmin. Always pass
+# the same -f files (or set COMPOSE_FILE in .env): without this file, compose
+# recreates Postgres without `net` and CI can no longer resolve `postgres`.
 
 services:
+  postgres:
+    networks:
+      default:
+      net:
+
   gh-runner:
     build: ./ci-runner
     init: true
     restart: unless-stopped
+    networks:
+      - net
     deploy:
       resources:
         limits:
@@ -38,6 +51,11 @@ services:
       - ./runner:/opt/bench/runner
       - ./suites:/opt/bench/suites
     cpuset: "4-20"
+
+networks:
+  net:
+    name: net
+    external: true
 
 volumes:
   runner-home:
