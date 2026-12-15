@@ -96,7 +96,7 @@ impl Helium {
         if log {
             let path = super::z3_log::path(ctx);
             super::z3_log::remove(&path)?;
-            cmd.env(super::z3_log::ENV, &path);
+            cmd.envs(super::z3_log::ENV.map(|name| (name, &path)));
         }
         run_process(&mut cmd, ctx.timeout, &ctx.scratch)
     }

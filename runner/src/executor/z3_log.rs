@@ -1,10 +1,11 @@
 //! Helium's Z3 query log.
 //!
 //! A Helium build with query logging appends one JSON line per Z3 query to the
-//! file named by `SILVER_OXIDE_Z3_LOG` (Helium's `src/verify/z3/log.rs`).
+//! file named by `HELIUM_Z3_LOG`, in older builds `SILVER_OXIDE_Z3_LOG`
+//! (Helium's `src/verify/z3/log.rs`).
 //! Logging slows Helium down, so it is never on in a timed run. Instead:
 //!
-//! 1. Every Helium warm-up run gets the variable and writes the log. The
+//! 1. Every Helium warm-up run gets both variables and writes the log. The
 //!    warm-up is untimed and happens anyway, so logging costs no extra run.
 //! 2. After the timed runs are stored, [`store_log`] stores whatever log the
 //!    warm-up wrote in `z3_query_logs` / `z3_queries`, once per (build, file).
@@ -30,8 +31,10 @@ use crate::db::{z3_queries, z3_query_logs, z3_query_shapes};
 use crate::explorer::Benchmark;
 use crate::utils::{hash_file, sha256};
 
-/// The environment variable Helium reads the log's path from.
-pub const ENV: &str = "SILVER_OXIDE_Z3_LOG";
+/// The environment variables Helium reads the log's path from: the current name
+/// and the one before Helium's PR 116. Both are always set; a build reads only
+/// the one it knows.
+pub const ENV: [&str; 2] = ["HELIUM_Z3_LOG", "SILVER_OXIDE_Z3_LOG"];
 
 /// Rows per `INSERT` into `z3_queries`: 21 columns, well below Postgres's
 /// 65535 bind parameters.
